@@ -11,3 +11,7 @@ out/
 *.log
 hs_err_pid*.log
 replay_pid*.log
+
+# Готовые сборки для скачивания. Эту папку не игнорировать.
+!ACT_VER;jar/
+!ACT_VER;jar/**
