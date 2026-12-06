@@ -1,0 +1,192 @@
+name: EXFA
+version: ${version}
+main: ru.vedamirs.exfa.ExfaPlugin
+api-version: "1.21"
+author: Vedamirs
+description: Admin commands for Paper. The client mod is optional.
+softdepend: [LuckPerms]
+commands:
+  exfa:
+    description: EXFA help
+    permission: exfa.help
+    usage: /exfa
+  tp:
+    description: Teleport to a player or coordinates
+    permission: exfa.tp
+    usage: "/tp <player> [other] or /tp <x> <y> <z>"
+  tphere:
+    description: Teleport a player to you
+    permission: exfa.tphere
+    usage: /tphere <player>
+  back:
+    description: Return to the previous location
+    permission: exfa.back
+    usage: /back [player]
+  invsee:
+    description: Open and edit a player's inventory
+    permission: exfa.invsee
+    usage: /exfa:invsee <player>
+  endersee:
+    description: Open and edit a player's ender chest
+    permission: exfa.endersee
+    usage: /exfa:endersee <player>
+  heal:
+    description: Heal a player
+    permission: exfa.heal
+    usage: /heal [player]
+  feed:
+    description: Feed a player
+    permission: exfa.feed
+    usage: /feed [player]
+  god:
+    description: Toggle invulnerability
+    permission: exfa.god
+    usage: /god [player]
+  fly:
+    description: Toggle flight
+    permission: exfa.fly
+    usage: /fly [player]
+  speed:
+    description: Set walk speed, or fly speed with /speed fly
+    permission: exfa.speed
+    usage: /speed <1-10> [player] | /speed fly <1-10> [player]
+  give:
+    description: Give an item to several players
+    permission: exfa.give
+    usage: /exfa:give <players...> <item> [amount]
+  kick:
+    description: Kick a player
+    permission: exfa.kick
+    usage: /exfa:kick <player> [reason]
+  spectate:
+    description: Enter spectator mode and follow a player
+    permission: exfa.spectate
+    usage: /exfa:spectate <player>
+  mute:
+    description: Mute a player
+    permission: exfa.mute
+    usage: /exfa:mute <player> [time] [reason]
+  unmute:
+    description: Remove a mute
+    permission: exfa.mute
+    usage: /exfa:unmute <player>
+  spy:
+    description: Toggle social spy
+    permission: exfa.spy
+    usage: /exfa:spy
+  warn:
+    description: Warn a player
+    permission: exfa.warn
+    usage: /exfa:warn <player> [reason]
+  warns:
+    description: Show warnings
+    permission: exfa.warn
+    usage: /exfa:warns <player>
+  tempban:
+    description: Temporarily ban a player
+    permission: exfa.tempban
+    usage: /exfa:tempban <player> <time> [reason]
+  ban:
+    description: Permanently ban a player
+    permission: exfa.ban
+    usage: /exfa:ban <player> [reason]
+  unban:
+    description: Remove a temporary or permanent ban
+    permission: exfa.unban
+    usage: /exfa:unban <player>
+  vanish:
+    description: Hide from players
+    permission: exfa.vanish
+    usage: /vanish [player]
+  stun:
+    description: Freeze a player in place
+    permission: exfa.stun
+    usage: /exfa:stun [player]
+  warp:
+    description: Saved teleport points
+    permission: exfa.warp
+    usage: /exfa:warp <name|list|set|del>
+  vital:
+    description: Edit health, food, armor, effects and item slots
+    permission: exfa.vital
+    usage: /exfa:vital health|food|armor|effect|slot
+permissions:
+  exfa.*:
+    description: All EXFA commands
+    default: op
+    children:
+      exfa.help: true
+      exfa.tp: true
+      exfa.tphere: true
+      exfa.back: true
+      exfa.invsee: true
+      exfa.endersee: true
+      exfa.heal: true
+      exfa.feed: true
+      exfa.god: true
+      exfa.fly: true
+      exfa.speed: true
+      exfa.give: true
+      exfa.kick: true
+      exfa.spectate: true
+      exfa.mute: true
+      exfa.spy: true
+      exfa.warn: true
+      exfa.tempban: true
+      exfa.ban: true
+      exfa.unban: true
+      exfa.vanish: true
+      exfa.vanish.see: true
+      exfa.stun: true
+      exfa.warp: true
+      exfa.vital: true
+  exfa.help:
+    default: op
+  exfa.tp:
+    default: op
+  exfa.tphere:
+    default: op
+  exfa.back:
+    default: op
+  exfa.invsee:
+    default: op
+  exfa.endersee:
+    default: op
+  exfa.heal:
+    default: op
+  exfa.feed:
+    default: op
+  exfa.god:
+    default: op
+  exfa.fly:
+    default: op
+  exfa.speed:
+    default: op
+  exfa.give:
+    default: op
+  exfa.kick:
+    default: op
+  exfa.spectate:
+    default: op
+  exfa.mute:
+    default: op
+  exfa.spy:
+    default: op
+  exfa.warn:
+    default: op
+  exfa.tempban:
+    default: op
+  exfa.ban:
+    default: op
+  exfa.unban:
+    default: op
+  exfa.vanish:
+    default: op
+  exfa.vanish.see:
+    default: op
+  exfa.warp:
+    default: op
+  exfa.stun:
+    default: op
+  exfa.vital:
+    default: op

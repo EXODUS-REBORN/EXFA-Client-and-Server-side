@@ -1,0 +1,101 @@
+package ru.vedamirs.exfa;
+
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+
+public final class PlayerListPayload implements CustomPacketPayload {
+    public static final CustomPacketPayload.Type<PlayerListPayload> TYPE =
+            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath("exfa", "players"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, PlayerListPayload> CODEC =
+            StreamCodec.of(PlayerListPayload::encode, PlayerListPayload::decode);
+
+    private final List<ListedPlayers.Person> people;
+    private final List<String> warps;
+    private final boolean includesWarps;
+
+    public PlayerListPayload(List<ListedPlayers.Person> people, List<String> warps, boolean includesWarps) {
+        this.people = people;
+        this.warps = warps;
+        this.includesWarps = includesWarps;
+    }
+
+    public static void register() {
+        PayloadTypeRegistry.playS2C().register(TYPE, CODEC);
+        PayloadTypeRegistry.playC2S().register(TYPE, CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(TYPE, (payload, context) ->
+                context.client().execute(() -> {
+                    ListedPlayers.set(payload.people);
+                    if (payload.includesWarps) {
+                        ListedWarps.set(payload.warps);
+                    }
+                }));
+    }
+
+    public static void request() {
+        if (Minecraft.getInstance().getConnection() == null) {
+            return;
+        }
+        ClientPlayNetworking.send(new PlayerListPayload(List.of(), List.of(), false));
+    }
+
+    private static void encode(RegistryFriendlyByteBuf buf, PlayerListPayload payload) {
+        buf.writeInt(payload.people.size());
+        for (ListedPlayers.Person person : payload.people) {
+            buf.writeUtf(person.name());
+            buf.writeBoolean(person.online());
+        }
+        if (payload.includesWarps) {
+            buf.writeInt(payload.warps.size());
+            for (String warp : payload.warps) {
+                buf.writeUtf(warp);
+            }
+        }
+    }
+
+    private static PlayerListPayload decode(RegistryFriendlyByteBuf buf) {
+        if (buf.readableBytes() < 4) {
+            return new PlayerListPayload(List.of(), List.of(), false);
+        }
+        byte[] data = new byte[buf.readableBytes()];
+        buf.readBytes(data);
+        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(data))) {
+            int count = in.readInt();
+            if (count < 0 || count > 4000) {
+                return new PlayerListPayload(List.of(), List.of(), false);
+            }
+            List<ListedPlayers.Person> people = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                people.add(new ListedPlayers.Person(in.readUTF(), in.readBoolean()));
+            }
+            if (in.available() < 4) {
+                return new PlayerListPayload(people, List.of(), false);
+            }
+            int warpCount = in.readInt();
+            if (warpCount < 0 || warpCount > 1000) {
+                return new PlayerListPayload(people, List.of(), false);
+            }
+            List<String> warps = new ArrayList<>(warpCount);
+            for (int i = 0; i < warpCount; i++) {
+                warps.add(in.readUTF());
+            }
+            return new PlayerListPayload(people, warps, true);
+        } catch (IOException exception) {
+            return new PlayerListPayload(List.of(), List.of(), false);
+        }
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+}
