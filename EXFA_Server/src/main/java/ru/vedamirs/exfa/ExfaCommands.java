@@ -667,6 +667,9 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
                 return true;
             }
             String warpName = String.join(" ", Arrays.copyOfRange(args, 2, args.length));
+            if (sendAway(admin, names(args[1]), warpName)) {
+                return true;
+            }
             Location location = plugin.warp(warpName);
             if (location == null) {
                 admin.sendMessage("Такого варпа нет.");
@@ -675,13 +678,13 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
             for (String name : names(args[1])) {
                 Player target = Bukkit.getPlayerExact(name);
                 if (target == null) {
-                    plugin.defer(name, "warp " + warpName);
+                    plugin.defer(name, "warp " + plugin.warpKey(warpName));
                     admin.sendMessage(name + " не в сети. Телепорт применится при входе.");
                     continue;
                 }
                 plugin.remember(target);
                 target.teleport(location);
-                admin.sendMessage(target.getName() + " отправлен на варп " + warpName);
+                admin.sendMessage(target.getName() + " отправлен на варп " + plugin.warpKey(warpName));
             }
             return true;
         }
@@ -700,6 +703,9 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
             return true;
         }
         if (args.length == 1) {
+            if (sendAway(admin, java.util.List.of(admin.getName()), args[0])) {
+                return true;
+            }
             Location location = plugin.warp(args[0]);
             if (location == null) {
                 admin.sendMessage("Такого варпа нет.");
@@ -712,6 +718,40 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
         }
         admin.sendMessage("Использование: /warp <имя>, /warp set <имя>, /warp del <имя>, /warp list");
         return true;
+    }
+
+    private boolean sendAway(Player admin, java.util.List<String> people, String warpName) {
+        String home = plugin.warpHome(warpName);
+        if (home.isBlank() || plugin.link() == null || home.equalsIgnoreCase(plugin.link().here())) {
+            return false;
+        }
+        String key = plugin.warpKey(warpName);
+        for (String name : people) {
+            plugin.link().sendWarp(admin, home, name, key);
+            if (!alreadyThere(name, home)) {
+                Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.connect(admin, name, home), 20L);
+                admin.sendMessage(name + " сначала на " + home + ", затем на варп " + key);
+            } else {
+                admin.sendMessage(name + " уже на " + home + ", телепорт на варп " + key);
+            }
+        }
+        return true;
+    }
+
+    private boolean alreadyThere(String name, String server) {
+        if (plugin.link() == null) {
+            return false;
+        }
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            return server.equalsIgnoreCase(plugin.link().here());
+        }
+        for (Link.RemotePerson person : plugin.link().remote()) {
+            if (person.name().equalsIgnoreCase(name) && person.online() && person.server().equalsIgnoreCase(server)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean vital(Player admin, String[] args) {

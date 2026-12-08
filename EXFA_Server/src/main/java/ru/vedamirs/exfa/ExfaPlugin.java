@@ -20,7 +20,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class ExfaPlugin extends JavaPlugin {
-    public static final String VERSION = "1.1.13";
+    public static final String VERSION = "1.1.16";
     private final Map<UUID, Location> backs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> mutes = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> vanished = new ConcurrentHashMap<>();
@@ -241,27 +241,119 @@ public final class ExfaPlugin extends JavaPlugin {
     }
 
     public void saveWarp(String name, Location location) {
+        if (location.getWorld() == null) {
+            return;
+        }
+        writeWarp(warpKey(name), link == null ? serverName() : link.here(), location.getWorld().getName(), location.getX(), location.getY(), location.getZ(), location.getYaw(), location.getPitch());
+        mirrorWarp(warpKey(name));
+        if (players != null) {
+            players.pushOnlineStaff();
+        }
+    }
+
+    public void writeWarp(String name, String server, String world, double x, double y, double z, float yaw, float pitch) {
         String path = "warps." + name;
-        data.set(path + ".world", location.getWorld().getName());
-        data.set(path + ".x", location.getX());
-        data.set(path + ".y", location.getY());
-        data.set(path + ".z", location.getZ());
-        data.set(path + ".yaw", location.getYaw());
-        data.set(path + ".pitch", location.getPitch());
+        data.set(path + ".server", server);
+        data.set(path + ".world", world);
+        data.set(path + ".x", x);
+        data.set(path + ".y", y);
+        data.set(path + ".z", z);
+        data.set(path + ".yaw", yaw);
+        data.set(path + ".pitch", pitch);
         save();
+    }
+
+    public void mirrorWarp(String name) {
+        if (link == null) {
+            return;
+        }
+        String path = "warps." + name;
+        if (!data.contains(path + ".world")) {
+            return;
+        }
+        link.mirror("warp", "set\n" + name + "\n" + data.getString(path + ".server", serverName()) + "\n"
+                + data.getString(path + ".world", "world") + "\n"
+                + data.getDouble(path + ".x") + "\n" + data.getDouble(path + ".y") + "\n" + data.getDouble(path + ".z") + "\n"
+                + data.getDouble(path + ".yaw") + "\n" + data.getDouble(path + ".pitch"));
+    }
+
+    public void importWarp(String body) {
+        if (body.startsWith("del\n")) {
+            deleteWarp(warpKey(body.substring(4).trim()), false);
+            return;
+        }
+        if (!body.startsWith("set\n")) {
+            return;
+        }
+        String[] lines = body.substring(4).split("\n");
+        if (lines.length < 8) {
+            return;
+        }
+        try {
+            writeWarp(lines[0], lines[1], lines[2], Double.parseDouble(lines[3]), Double.parseDouble(lines[4]), Double.parseDouble(lines[5]), Float.parseFloat(lines[6]), Float.parseFloat(lines[7]));
+        } catch (NumberFormatException exception) {
+            return;
+        }
+        if (players != null) {
+            players.pushOnlineStaff();
+        }
+    }
+
+    public void shareLocalWarps() {
+        if (data.getConfigurationSection("warps") == null) {
+            return;
+        }
+        String here = link == null ? serverName() : link.here();
+        for (String name : data.getConfigurationSection("warps").getKeys(false)) {
+            String home = data.getString("warps." + name + ".server", "");
+            if (home.isBlank()) {
+                data.set("warps." + name + ".server", here);
+                save();
+                home = here;
+            }
+            if (home.equalsIgnoreCase(here)) {
+                mirrorWarp(name);
+            }
+        }
     }
 
     public boolean deleteWarp(String name) {
-        if (!data.isConfigurationSection("warps." + name) && !data.contains("warps." + name)) {
+        return deleteWarp(name, true);
+    }
+
+    public boolean deleteWarp(String name, boolean mirror) {
+        String key = warpKey(name);
+        if (!data.isConfigurationSection("warps." + key) && !data.contains("warps." + key)) {
             return false;
         }
-        data.set("warps." + name, null);
+        data.set("warps." + key, null);
         save();
+        if (mirror && link != null) {
+            link.mirror("warp", "del\n" + key);
+        }
+        if (players != null) {
+            players.pushOnlineStaff();
+        }
         return true;
     }
 
+    public String warpKey(String raw) {
+        String name = raw == null ? "" : raw.trim();
+        int at = name.lastIndexOf('@');
+        return at > 0 ? name.substring(0, at) : name;
+    }
+
+    public String warpHome(String raw) {
+        String key = warpKey(raw);
+        String home = data.getString("warps." + key + ".server", "");
+        if (!home.isBlank()) {
+            return home;
+        }
+        return data.contains("warps." + key + ".world") ? (link == null ? serverName() : link.here()) : "";
+    }
+
     public Location warp(String name) {
-        String path = "warps." + name;
+        String path = "warps." + warpKey(name);
         if (!data.contains(path + ".world")) {
             return null;
         }
@@ -282,7 +374,18 @@ public final class ExfaPlugin extends JavaPlugin {
         if (data.getConfigurationSection("warps") == null) {
             return List.of();
         }
-        return new ArrayList<>(data.getConfigurationSection("warps").getKeys(false));
+        String here = link == null ? serverName() : link.here();
+        List<String> names = new ArrayList<>();
+        for (String name : data.getConfigurationSection("warps").getKeys(false)) {
+            String home = data.getString("warps." + name + ".server", here);
+            names.add(home.equalsIgnoreCase(here) ? name : name + "@" + home);
+        }
+        names.sort(String.CASE_INSENSITIVE_ORDER);
+        return names;
+    }
+
+    public org.bukkit.configuration.file.YamlConfiguration storedData() {
+        return data;
     }
 
     public void addWarn(UUID id, String by, String reason) {

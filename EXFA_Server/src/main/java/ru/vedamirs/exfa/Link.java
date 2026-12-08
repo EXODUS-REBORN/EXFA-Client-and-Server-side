@@ -32,6 +32,7 @@ public final class Link implements PluginMessageListener {
     private volatile String detected = "";
     private boolean warnedProxy;
     private boolean openedChannel;
+    private boolean sharedWarps;
 
     public Link(ExfaPlugin plugin) {
         this.plugin = plugin;
@@ -228,6 +229,10 @@ public final class Link implements PluginMessageListener {
             }
         }
         askProxy(carrier);
+        if (!sharedWarps) {
+            sharedWarps = true;
+            plugin.shareLocalWarps();
+        }
     }
 
     public void requestList(Player player) {
@@ -325,6 +330,7 @@ public final class Link implements PluginMessageListener {
             case "lift" -> liftOf(carrier, rest);
             case "drop" -> dropOf(carrier, rest);
             case "exec" -> execOf(rest);
+            case "arrive" -> arriveOf(rest);
             case "mirror" -> mirrorOf(rest);
             default -> "";
         };
@@ -403,8 +409,52 @@ public final class Link implements PluginMessageListener {
                 return name + " заблокирован.";
             });
             case "vital" -> vital(args);
+            case "warp" -> warpOf(args);
             default -> "Команда не пересылается: " + args[0];
         };
+    }
+
+    private String warpOf(String[] args) {
+        if (args.length < 3 || !args[1].equalsIgnoreCase("to")) {
+            return "Команда не пересылается: warp";
+        }
+        String warpName = join(args, 3);
+        String home = plugin.warpHome(warpName);
+        String key = plugin.warpKey(warpName);
+        if (home.isBlank()) {
+            return "Такого варпа нет.";
+        }
+        StringBuilder text = new StringBuilder();
+        Player carrier = Bukkit.getOnlinePlayers().stream().findFirst().orElse(null);
+        for (String raw : args[2].split(",")) {
+            String nick = raw.trim();
+            if (nick.isBlank()) {
+                continue;
+            }
+            if (!text.isEmpty()) {
+                text.append('\n');
+            }
+            if (!home.equalsIgnoreCase(here())) {
+                sendWarp(carrier, home, nick, key);
+                if (carrier != null) {
+                    String who = nick;
+                    Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.connect(carrier, who, home), 20L);
+                }
+                text.append(nick).append(" сначала на ").append(home).append(", затем варп ").append(key);
+                continue;
+            }
+            Player target = Bukkit.getPlayerExact(nick);
+            org.bukkit.Location location = plugin.warp(key);
+            if (target != null && location != null) {
+                plugin.remember(target);
+                target.teleport(location);
+                text.append(target.getName()).append(" на варпе ").append(key);
+            } else {
+                plugin.defer(nick, "warp " + key);
+                text.append(nick).append(" получит варп при входе");
+            }
+        }
+        return text.isEmpty() ? "Укажите ник." : text.toString();
     }
 
     private String mirrorOf(String rest) {
@@ -418,6 +468,8 @@ public final class Link implements PluginMessageListener {
             }
         } else if ("achat".equals(op)) {
             plugin.records().storeAdmin(body, false);
+        } else if ("warp".equals(op)) {
+            plugin.importWarp(body);
         } else if ("punish".equals(op)) {
             execOf(body);
         }
@@ -432,9 +484,98 @@ public final class Link implements PluginMessageListener {
             case "health" -> args.length < 5 ? "Нужны числа." : each(args, 2, name -> Vitals.health(name, Double.parseDouble(args[3]), Double.parseDouble(args[4])));
             case "food" -> args.length < 4 ? "Нужно число." : each(args, 2, name -> Vitals.food(name, Integer.parseInt(args[3])));
             case "armor" -> args.length < 4 ? "Нужно число." : each(args, 2, name -> Vitals.armor(name, Integer.parseInt(args[3])));
+            case "effect" -> effectOf(args);
+            case "attr" -> attrOf(args);
             case "meta" -> meta(args);
             default -> "Действие не пересылается.";
         };
+    }
+
+    private String effectOf(String[] args) {
+        if (args.length < 4) {
+            return "Использование: vital effect give|infinite|clear <ник> <эффект> ...";
+        }
+        String mode = args[2].toLowerCase(java.util.Locale.ROOT);
+        try {
+        if (mode.equals("clear")) {
+            if (args.length < 5) {
+                return "Использование: vital effect clear <ник> <эффект>";
+            }
+            return each(args, 3, name -> Vitals.clearEffect(name, args[4]));
+        }
+            if (mode.equals("infinite")) {
+                if (args.length < 6) {
+                    return "Использование: vital effect infinite <ник> <эффект> <уровень>";
+                }
+                return each(args, 3, name -> Vitals.giveEffect(name, args[4], 1, Integer.parseInt(args[5]), true));
+            }
+            if (args.length < 7) {
+                return "Использование: vital effect give <ник> <эффект> <секунды> <уровень>";
+            }
+            return each(args, 3, name -> Vitals.giveEffect(name, args[4], Integer.parseInt(args[5]), Integer.parseInt(args[6]), false));
+        } catch (NumberFormatException exception) {
+            return "Нужно число.";
+        }
+    }
+
+    private String attrOf(String[] args) {
+        if (args.length < 4) {
+            return "Использование: vital attr <ник> <атрибут> <значение|reset>";
+        }
+        try {
+            if (args.length < 5 || args[4].equalsIgnoreCase("reset")) {
+                return each(args, 2, name -> Vitals.attribute(name, args[3], 0.0D, true));
+            }
+            return each(args, 2, name -> Vitals.attribute(name, args[3], Double.parseDouble(args[4]), false));
+        } catch (NumberFormatException exception) {
+            return "Нужно число.";
+        }
+    }
+
+    private String arriveOf(String rest) {
+        String[] lines = rest.split("\n");
+        if (lines.length < 8) {
+            return "";
+        }
+        String who = lines[0];
+        String action = lines[1];
+        String warp = action.startsWith("warp ") ? action.substring(5).trim() : action.trim();
+        try {
+            plugin.writeWarp(
+                    warp,
+                    here(),
+                    lines[2],
+                    Double.parseDouble(lines[3]),
+                    Double.parseDouble(lines[4]),
+                    Double.parseDouble(lines[5]),
+                    Float.parseFloat(lines[6]),
+                    Float.parseFloat(lines[7])
+            );
+        } catch (NumberFormatException exception) {
+            return "Координаты варпа не прочитались.";
+        }
+        plugin.defer(who, "warp " + warp);
+        org.bukkit.entity.Player online = org.bukkit.Bukkit.getPlayerExact(who);
+        org.bukkit.Location location = plugin.warp(warp);
+        if (online != null && location != null) {
+            plugin.remember(online);
+            online.teleport(location);
+            return who + " уже на этом сервере, телепорт на варп " + warp;
+        }
+        return who + " встретит варп " + warp;
+    }
+
+    public void sendWarp(Player admin, String server, String who, String warp) {
+        String path = "warps." + warp;
+        org.bukkit.configuration.file.YamlConfiguration stored = plugin.storedData();
+        String rest = who + "\nwarp " + warp + "\n"
+                + stored.getString(path + ".world", "world") + "\n"
+                + stored.getDouble(path + ".x") + "\n"
+                + stored.getDouble(path + ".y") + "\n"
+                + stored.getDouble(path + ".z") + "\n"
+                + stored.getDouble(path + ".yaw") + "\n"
+                + stored.getDouble(path + ".pitch");
+        send(admin, server, "arrive", rest, null);
     }
 
     private String meta(String[] args) {
@@ -708,6 +849,9 @@ public final class Link implements PluginMessageListener {
             return "";
         }
         if ("vital".equalsIgnoreCase(args[0]) && args.length > 2) {
+            if ("effect".equalsIgnoreCase(args[1]) && args.length > 3) {
+                return args[3].split(",")[0];
+            }
             return args[2].split(",")[0];
         }
         return args[1].split(",")[0];
