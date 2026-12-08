@@ -81,7 +81,9 @@ public final class EffectPicker {
             return;
         }
         place(screenWidth, screenHeight);
-        Paint.surface(graphics, left, top, WIDTH, HEIGHT, 12, false, 1.0F, 0xFF1A1C24);
+        if (!ru.vedamirs.exfa.render.GradientFill.plate(graphics, left, top, WIDTH, HEIGHT, 12, ru.vedamirs.exfa.ui.GradientStyle.Target.WINDOW)) {
+            Paint.surface(graphics, left, top, WIDTH, HEIGHT, 12, false, 1.0F, 0xFF1A1C24);
+        }
         ExfaText.draw(graphics, "Эффект", left + 14, top + 10, 0xFFF4F7FB);
         ExfaText.draw(graphics, "x", left + WIDTH - 18, top + 8, 0xFFF4F7FB);
         List<EffectNames.Choice> choices = EffectNames.ALL;

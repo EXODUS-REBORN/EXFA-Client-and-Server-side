@@ -13,6 +13,11 @@ public final class LoginNoticeScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        ru.vedamirs.exfa.render.VectorGraphics.drawBlur(graphics);
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         LoginNoticeHud.render(graphics, this.font, LoginNoticeMonitor.notices(), mouseX, mouseY);
         super.render(graphics, mouseX, mouseY, partialTick);

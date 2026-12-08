@@ -11,6 +11,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import ru.vedamirs.exfa.browser.ClientSettings;
 import ru.vedamirs.exfa.render.ExfaText;
+import ru.vedamirs.exfa.render.GradientFill;
+import ru.vedamirs.exfa.render.GradientTextures;
 import ru.vedamirs.exfa.render.VectorGraphics;
 
 public final class ColorPalette {
@@ -24,7 +26,7 @@ public final class ColorPalette {
     };
 
     private enum Drag {
-        NONE, WHEEL, RED, GREEN, BLUE, HUE, SAT, VALUE, ALPHA
+        NONE, WHEEL, RED, GREEN, BLUE, HUE, SAT, VALUE, ALPHA, ANGLE
     }
 
     public enum Target {
@@ -43,6 +45,7 @@ public final class ColorPalette {
     private boolean closing;
     private int originX;
     private int originY;
+    private int selectedBand;
     private DynamicTexture wheelTexture;
     private Identifier wheelId;
 
@@ -52,14 +55,12 @@ public final class ColorPalette {
 
     public void open(Target next, Font font) {
         target = next;
-        read(switch (next) {
-            case PANEL -> ClientSettings.panelColor();
-            case WHEEL -> ClientSettings.wheelColor();
-            case TEXT -> ClientSettings.textColor();
-        });
+        selectedBand = 0;
+        read(shownColor());
         if (hex == null) {
             hex = new EditBox(font, 0, 0, 78, 16, Component.literal("hex"));
             hex.setMaxLength(6);
+            hex.setFilter(text -> text != null && text.matches("[0-9a-fA-F]*"));
             hex.setResponder(this::onHex);
         }
         ignoreHex = true;
@@ -72,6 +73,14 @@ public final class ColorPalette {
 
     public EditBox hexBox() {
         return hex;
+    }
+
+    public boolean overHex(double mouseX, double mouseY) {
+        if (!open) {
+            return false;
+        }
+        int[] box = hexBounds();
+        return hit(mouseX, mouseY, box[0], box[1], box[2], 16);
     }
 
     public boolean isClosing() {
@@ -92,14 +101,22 @@ public final class ColorPalette {
         if (!open) {
             return;
         }
+        int height = dialogHeight();
         originX = Math.max(8, (screenWidth - WIDTH) / 2);
-        originY = Math.max(8, (screenHeight - HEIGHT) / 2);
-        Paint.surface(graphics, originX, originY, WIDTH, HEIGHT, 12, false, 0.98F, 0xFF1A1C24);
+        originY = Math.max(8, (screenHeight - height) / 2);
+        if (!GradientFill.plate(graphics, originX, originY, WIDTH, height, 12, GradientStyle.Target.PANEL)) {
+            Paint.surface(graphics, originX, originY, WIDTH, height, 12, false, 0.98F, 0xFF1A1C24);
+        }
         ExfaText.draw(graphics, switch (target) {
             case PANEL -> "Цвет меню";
             case WHEEL -> "Цвет колеса";
             case TEXT -> "Цвет текста";
         }, originX + 16, originY + 10, 0xFFF4F7FB);
+        if (target != Target.TEXT) {
+            boolean gradient = style().enabled;
+            chip(graphics, originX + 250, originY + 8, 72, "Моно", !gradient);
+            chip(graphics, originX + 328, originY + 8, 96, "Градиент", gradient);
+        }
         ExfaText.draw(graphics, "x", originX + WIDTH - 18, originY + 8, 0xFFF4F7FB);
         ensureWheel();
         int wheelX = originX + 16;
@@ -120,6 +137,9 @@ public final class ColorPalette {
                 ignoreHex = false;
             }
         }
+        if (gradientOn()) {
+            drawLayers(graphics);
+        }
     }
 
     public boolean mouseClicked(double mouseX, double mouseY) {
@@ -132,6 +152,18 @@ public final class ColorPalette {
         }
         if (hit(mouseX, mouseY, originX + WIDTH - 24, originY + 4, 20, 18)) {
             closing = true;
+            return true;
+        }
+        if (target != Target.TEXT && hit(mouseX, mouseY, originX + 250, originY + 8, 72, 20)) {
+            setGradient(false);
+            return true;
+        }
+        if (target != Target.TEXT && hit(mouseX, mouseY, originX + 328, originY + 8, 96, 20)) {
+            setGradient(true);
+            return true;
+        }
+        if (gradientOn() && pickLayers(mouseX, mouseY)) {
+            apply(true);
             return true;
         }
         int[] box = hexBounds();
@@ -162,6 +194,7 @@ public final class ColorPalette {
             case SAT -> saturation = amount(mouseX);
             case VALUE -> value = amount(mouseX);
             case ALPHA -> alpha = Math.round(amount(mouseX) * 255.0F);
+            case ANGLE -> style().angle = angleAmount(mouseX) * 360.0F;
             case NONE -> {
             }
         }
@@ -179,6 +212,17 @@ public final class ColorPalette {
     }
 
     private void apply(boolean persist) {
+        if (gradientOn()) {
+            GradientStyle.Band band = selected();
+            if (band != null) {
+                band.color = argb();
+            }
+            GradientTextures.mark(styleTarget());
+            if (persist) {
+                ClientSettings.store();
+            }
+            return;
+        }
         int color = argb();
         switch (target) {
             case PANEL -> ClientSettings.panelColor(color, persist);
@@ -270,7 +314,11 @@ public final class ColorPalette {
         int x = originX + 200;
         int y = originY + 36;
         Paint.rounded(graphics, x, y, 36, 36, 6, argb(), argb());
-        ExfaText.draw(graphics, target == Target.PANEL ? "Панель" : "Колесо", x + 44, y + 12, 0xFFD5DBE6);
+        ExfaText.draw(graphics, switch (target) {
+            case PANEL -> "Панель";
+            case WHEEL -> "Колесо";
+            case TEXT -> "Текст";
+        }, x + 44, y + 12, 0xFFD5DBE6);
     }
 
     private void drawChannels(GuiGraphics graphics) {
@@ -421,7 +469,141 @@ public final class ColorPalette {
     }
 
     private boolean inside(double mouseX, double mouseY) {
-        return hit(mouseX, mouseY, originX, originY, WIDTH, HEIGHT);
+        return hit(mouseX, mouseY, originX, originY, WIDTH, dialogHeight());
+    }
+
+    private int dialogHeight() {
+        return gradientOn() ? HEIGHT + 78 : HEIGHT;
+    }
+
+    private boolean gradientOn() {
+        return target != Target.TEXT && style().enabled;
+    }
+
+    private GradientStyle style() {
+        return ClientSettings.gradient(styleTarget());
+    }
+
+    private GradientStyle.Target styleTarget() {
+        return target == Target.WHEEL ? GradientStyle.Target.WHEEL : GradientStyle.Target.PANEL;
+    }
+
+    private int shownColor() {
+        if (gradientOn()) {
+            GradientStyle.Band band = selected();
+            if (band != null) {
+                return band.color;
+            }
+        }
+        return switch (target) {
+            case PANEL -> ClientSettings.panelColor();
+            case WHEEL -> ClientSettings.wheelColor();
+            case TEXT -> ClientSettings.textColor();
+        };
+    }
+
+    private GradientStyle.Band selected() {
+        GradientStyle style = style();
+        if (style.bands.isEmpty()) {
+            return null;
+        }
+        selectedBand = Math.max(0, Math.min(selectedBand, style.bands.size() - 1));
+        return style.bands.get(selectedBand);
+    }
+
+    private void setGradient(boolean enabled) {
+        GradientStyle style = style();
+        style.enabled = enabled;
+        if (enabled && style.bands.size() < 2) {
+            style.bands.clear();
+            style.bands.addAll(GradientStyle.create().bands);
+        }
+        selectedBand = 0;
+        read(shownColor());
+        ignoreHex = true;
+        if (hex != null) {
+            hex.setValue(hexText());
+        }
+        ignoreHex = false;
+        GradientTextures.mark(styleTarget());
+        ClientSettings.store();
+    }
+
+    private void drawLayers(GuiGraphics graphics) {
+        int top = originY + HEIGHT + 6;
+        GradientFill.preview(graphics, originX + 16, top, WIDTH - 32, 18, 6, styleTarget());
+        GradientStyle style = style();
+        int y = top + 26;
+        int x = originX + 16;
+        for (int index = 0; index < style.bands.size(); index++) {
+            int color = style.bands.get(index).color;
+            if (index == selectedBand) {
+                Paint.rounded(graphics, x - 2, y - 2, 22, 22, 5, 0xFFF4F7FB, 0xFFF4F7FB);
+            }
+            Paint.rounded(graphics, x, y, 18, 18, 4, color, color);
+            x += 24;
+        }
+        chip(graphics, x, y - 1, 24, "+", style.bands.size() < GradientStyle.MAX);
+        if (style.bands.size() > 2) {
+            chip(graphics, x + 30, y - 1, 24, "-", true);
+        }
+        int angleY = y + 28;
+        ExfaText.draw(graphics, "Градус", originX + 16, angleY + 1, 0xFFD5DBE6);
+        float amount = ((style.angle % 360.0F) + 360.0F) % 360.0F / 360.0F;
+        VectorGraphics.drawHGradient(graphics, originX + 88, angleY, 250, 12, 0xFF1A1C24, 0xFF1AA8A0);
+        VectorGraphics.drawCircle(graphics, originX + 88 + 250 * amount, angleY + 6, 5.0F, 0xFFFFFFFF);
+        ExfaText.draw(graphics, Integer.toString(Math.round(amount * 360.0F)), originX + 346, angleY + 1, 0xFFF4F7FB);
+    }
+
+    private boolean pickLayers(double mouseX, double mouseY) {
+        int top = originY + HEIGHT + 6;
+        int y = top + 26;
+        int x = originX + 16;
+        GradientStyle style = style();
+        for (int index = 0; index < style.bands.size(); index++) {
+            if (hit(mouseX, mouseY, x, y, 18, 18)) {
+                selectedBand = index;
+                read(style.bands.get(index).color);
+                ignoreHex = true;
+                if (hex != null) {
+                    hex.setValue(hexText());
+                }
+                ignoreHex = false;
+                drag = Drag.NONE;
+                return true;
+            }
+            x += 24;
+        }
+        if (style.bands.size() < GradientStyle.MAX && hit(mouseX, mouseY, x, y - 1, 24, 20)) {
+            GradientStyle.Band band = new GradientStyle.Band();
+            band.color = argb();
+            style.bands.add(band);
+            selectedBand = style.bands.size() - 1;
+            drag = Drag.NONE;
+            return true;
+        }
+        if (style.bands.size() > 2 && hit(mouseX, mouseY, x + 30, y - 1, 24, 20)) {
+            style.bands.remove(selectedBand);
+            selectedBand = Math.max(0, Math.min(selectedBand, style.bands.size() - 1));
+            read(style.bands.get(selectedBand).color);
+            drag = Drag.NONE;
+            return true;
+        }
+        if (hit(mouseX, mouseY, originX + 88, y + 28, 250, 14)) {
+            drag = Drag.ANGLE;
+            style.angle = angleAmount(mouseX) * 360.0F;
+            return true;
+        }
+        return false;
+    }
+
+    private float angleAmount(double mouseX) {
+        return Math.max(0.0F, Math.min(1.0F, (float) ((mouseX - (originX + 88)) / 250.0)));
+    }
+
+    private void chip(GuiGraphics graphics, int x, int y, int width, String label, boolean on) {
+        Paint.rounded(graphics, x, y, width, 20, 8, on ? 0xFF243044 : 0xFF161820, on ? 0xFF243044 : 0xFF161820);
+        ExfaText.draw(graphics, label, x + 8, y + 4, 0xFFF4F7FB);
     }
 
     private boolean hit(double mouseX, double mouseY, int x, int y, int width, int height) {

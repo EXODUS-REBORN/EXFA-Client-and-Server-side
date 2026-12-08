@@ -10,21 +10,16 @@ import net.minecraft.network.chat.Component;
 public final class VectorGraphics {
     private static final Pattern NUMBER = Pattern.compile("[-+]?(?:\\d*\\.\\d+|\\d+)(?:[eE][-+]?\\d+)?");
     private static final Pattern VIEW_BOX = Pattern.compile("viewbox\\s*=\\s*['\\\"]([^'\\\"]+)['\\\"]");
-    private static boolean blurred;
 
     private VectorGraphics() {
     }
 
     public static void drawBlur(GuiGraphics graphics) {
-        if (blurred) {
-            return;
+        try {
+            graphics.blurBeforeThisStratum();
+        } catch (IllegalStateException ignored) {
+            // This frame already blurred the world. Keep that result.
         }
-        graphics.blurBeforeThisStratum();
-        blurred = true;
-    }
-
-    public static void resetBlur() {
-        blurred = false;
     }
 
     public static void drawRoundedRect(GuiGraphics graphics, float x, float y, float width, float height, float radius, int color) {

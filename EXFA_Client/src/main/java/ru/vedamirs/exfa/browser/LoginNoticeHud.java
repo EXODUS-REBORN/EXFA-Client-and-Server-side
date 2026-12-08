@@ -109,7 +109,9 @@ public final class LoginNoticeHud {
             ClickTarget allow = targets.get(index * 3);
             int x = allow.x() - 8;
             int y = allow.y() - (CARD_HEIGHT - 28);
-            ru.vedamirs.exfa.ui.Paint.surface(graphics, x, y, CARD_WIDTH, CARD_HEIGHT, 12, false, 0.96F);
+            if (!ru.vedamirs.exfa.render.GradientFill.plate(graphics, x, y, CARD_WIDTH, CARD_HEIGHT, 12, ru.vedamirs.exfa.ui.GradientStyle.Target.WINDOW)) {
+                ru.vedamirs.exfa.ui.Paint.surface(graphics, x, y, CARD_WIDTH, CARD_HEIGHT, 12, false, 0.96F);
+            }
             ru.vedamirs.exfa.render.ExfaText.draw(graphics, "EXFA", x + 12, y + 8, 0xFFFF8AD4);
             ru.vedamirs.exfa.render.ExfaText.draw(graphics, Component.translatable("notice.vedamirs_browser.title").getString(), x + 12, y + 8 + ru.vedamirs.exfa.render.ExfaText.lineHeight(), 0xFFF4F7FB);
             String body = fit(font, Component.translatable("notice.vedamirs_browser.body", notice.playerLabel()).getString(), CARD_WIDTH - 24);

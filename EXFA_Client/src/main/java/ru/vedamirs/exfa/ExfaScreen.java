@@ -18,7 +18,9 @@ import org.lwjgl.glfw.GLFW;
 import ru.vedamirs.exfa.browser.ClientSettings;
 import ru.vedamirs.exfa.render.ExfaText;
 import ru.vedamirs.exfa.render.VectorGraphics;
+import ru.vedamirs.exfa.render.GradientFill;
 import ru.vedamirs.exfa.ui.ColorPalette;
+import ru.vedamirs.exfa.ui.GradientStyle;
 import ru.vedamirs.exfa.ui.EffectNames;
 import ru.vedamirs.exfa.ui.EffectPicker;
 import ru.vedamirs.exfa.ui.ItemIcons;
@@ -112,6 +114,9 @@ public final class ExfaScreen extends Screen {
     private int toastTicks;
     private ListKind listKind = ListKind.NONE;
     private int listEdit = -1;
+    private int listX = Integer.MIN_VALUE;
+    private int listY = Integer.MIN_VALUE;
+    private boolean listDragging;
     private String listKey = "";
     private String listEditA = "";
     private String listEditB = "";
@@ -320,9 +325,16 @@ public final class ExfaScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        VectorGraphics.drawBlur(graphics);
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         refreshPlayers();
-        Paint.surface(graphics, anchorX, anchorY, visualW(), visualH(), Math.max(4, su(16)), false, 1.0F);
+        if (!GradientFill.plate(graphics, anchorX, anchorY, visualW(), visualH(), Math.max(4, su(16)), GradientStyle.Target.PANEL)) {
+            Paint.surface(graphics, anchorX, anchorY, visualW(), visualH(), Math.max(4, su(16)), false, 1.0F);
+        }
         Paint.rounded(
                 graphics,
                 ox(railX()),
@@ -388,6 +400,14 @@ public final class ExfaScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        EditBox hex = palette.isOpen() ? palette.hexBox() : null;
+        if (hex != null && getFocused() == hex) {
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+                closePalette();
+                return true;
+            }
+            return super.keyPressed(event);
+        }
         if (attrBox != null && getFocused() == attrBox) {
             if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
                 commitAttr();
@@ -492,9 +512,20 @@ public final class ExfaScreen extends Screen {
         if (page == Page.PLAYER && event.button() == 0 && statFocused() && !overStatBox(event.x(), event.y())) {
             applyVitals();
         }
+        if (palette.isOpen() && event.button() == 0 && palette.overHex(event.x(), event.y())) {
+            EditBox hex = palette.hexBox();
+            if (hex != null) {
+                setFocused(hex);
+                hex.setFocused(true);
+                hex.mouseClicked(event, doubled);
+            }
+            return true;
+        }
         if (palette.mouseClicked(event.x(), event.y())) {
             if (palette.isClosing()) {
                 closePalette();
+            } else {
+                blurHex();
             }
             return true;
         }
@@ -574,6 +605,11 @@ public final class ExfaScreen extends Screen {
             moveSpeed(event.x());
             return true;
         }
+        if (listDragging) {
+            listX += (int) Math.round(dragX);
+            listY += (int) Math.round(dragY);
+            return true;
+        }
         if (!dragging) {
             return super.mouseDragged(event, dragX, dragY);
         }
@@ -609,6 +645,10 @@ public final class ExfaScreen extends Screen {
         if (speedDrag >= 0) {
             applySpeed();
             speedDrag = -1;
+            return true;
+        }
+        if (listDragging) {
+            listDragging = false;
             return true;
         }
         if (dragging) {
@@ -2663,6 +2703,17 @@ public final class ExfaScreen extends Screen {
         }
     }
 
+    private void blurHex() {
+        EditBox box = palette.hexBox();
+        if (box == null) {
+            return;
+        }
+        if (getFocused() == box) {
+            setFocused(null);
+        }
+        box.setFocused(false);
+    }
+
     private void closePalette() {
         var box = palette.hexBox();
         palette.dismiss(true);
@@ -3035,7 +3086,9 @@ public final class ExfaScreen extends Screen {
         int height = 78;
         int x = this.width - width - 10;
         int y = this.height - height - 10;
-        Paint.surface(graphics, x, y, width, height, 12, false, 0.96F);
+        if (!GradientFill.plate(graphics, x, y, width, height, 12, GradientStyle.Target.WINDOW)) {
+            Paint.surface(graphics, x, y, width, height, 12, false, 0.96F);
+        }
         ExfaText.draw(graphics, "EXFA", x + 12, y + 8, 0xFFFF8AD4);
         ExfaText.draw(graphics, toast, x + 12, y + 8 + ExfaText.lineHeight(), 0xFFF4F7FB);
         ExfaText.draw(graphics, toastWho, x + 12, y + 10 + ExfaText.lineHeight() * 2, 0xFFD5DBE6);
@@ -3189,9 +3242,12 @@ public final class ExfaScreen extends Screen {
         }
         int width = Math.min(420, this.width - 24);
         int height = Math.min(320, this.height - 24);
-        int x = (this.width - width) / 2;
-        int y = (this.height - height) / 2;
-        Paint.surface(graphics, x, y, width, height, 12, false, 0.98F);
+        int[] place = listPlace(width, height);
+        int x = place[0];
+        int y = place[1];
+        if (!GradientFill.plate(graphics, x, y, width, height, 12, GradientStyle.Target.WINDOW)) {
+            Paint.surface(graphics, x, y, width, height, 12, false, 0.98F);
+        }
         ExfaText.draw(graphics, listTitle(), x + 12, y + 10, 0xFFF4F7FB);
         ExfaText.draw(graphics, "x", x + width - 16, y + 8, 0xFFF4F7FB);
         java.util.List<String> rows = listRows();
@@ -3234,8 +3290,9 @@ public final class ExfaScreen extends Screen {
     private boolean clickListWindow(double mouseX, double mouseY) {
         int width = Math.min(420, this.width - 24);
         int height = Math.min(320, this.height - 24);
-        int x = (this.width - width) / 2;
-        int y = (this.height - height) / 2;
+        int[] place = listPlace(width, height);
+        int x = place[0];
+        int y = place[1];
         if (mouseX < x || mouseX > x + width || mouseY < y || mouseY > y + height) {
             listKind = ListKind.NONE;
             listEdit = -1;
@@ -3246,6 +3303,10 @@ public final class ExfaScreen extends Screen {
             listKind = ListKind.NONE;
             listEdit = -1;
             hideListBoxes();
+            return true;
+        }
+        if (mouseY <= y + 28) {
+            listDragging = true;
             return true;
         }
         if (listEdit >= 0 && mouseY >= y + height - 28 && mouseX >= x + width - 110) {
@@ -3268,6 +3329,16 @@ public final class ExfaScreen extends Screen {
             }
         }
         return true;
+    }
+
+    private int[] listPlace(int width, int height) {
+        int x = listX == Integer.MIN_VALUE ? (this.width - width) / 2 : listX;
+        int y = listY == Integer.MIN_VALUE ? (this.height - height) / 2 : listY;
+        x = Math.max(0, Math.min(x, Math.max(0, this.width - width)));
+        y = Math.max(0, Math.min(y, Math.max(0, this.height - height)));
+        listX = x;
+        listY = y;
+        return new int[] {x, y};
     }
 
     private String listTitle() {

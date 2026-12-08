@@ -27,10 +27,23 @@ public final class ExfaPipelines {
             .withCull(false)
             .build());
 
+    public static final RenderPipeline GRADIENT = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
+            .withLocation(Identifier.fromNamespaceAndPath("exfa", "rounded_grad"))
+            .withVertexShader(Identifier.fromNamespaceAndPath("exfa", "core/rounded_grad"))
+            .withFragmentShader(Identifier.fromNamespaceAndPath("exfa", "core/rounded_grad"))
+            .withVertexFormat(ROUNDED_FORMAT, VertexFormat.Mode.QUADS)
+            .withSampler("Sampler0")
+            .withBlend(BlendFunction.TRANSLUCENT)
+            .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
+            .withDepthWrite(false)
+            .withCull(false)
+            .build());
+
     private ExfaPipelines() {
     }
 
     public static void register() {
         ROUNDED.getLocation();
+        GRADIENT.getLocation();
     }
 }

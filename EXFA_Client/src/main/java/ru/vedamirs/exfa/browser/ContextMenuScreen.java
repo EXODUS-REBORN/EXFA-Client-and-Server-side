@@ -132,10 +132,14 @@ public final class ContextMenuScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        VectorGraphics.drawBlur(graphics);
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         pointerX = mouseX;
         pointerY = mouseY;
-        // The game already blurs the screen once. A second blur in the same frame throws.
         int wheelAlpha = (ClientSettings.wheelColor() >>> 24) & 0xFF;
         int veil = (Math.round(0x4C * wheelAlpha / 255.0F) << 24) | 0x080B12;
         VectorGraphics.drawRoundedRect(graphics, 0.0F, 0.0F, this.width, this.height, 0.0F, Paint.tone(veil));
@@ -274,7 +278,9 @@ public final class ContextMenuScreen extends Screen {
         int hubHeight = faceSize == 0 ? Math.max(ExfaText.lineHeight() + 10, 28) : faceSize + ExfaText.lineHeight() + 10;
         int x = centerX - hubWidth / 2;
         int y = centerY - hubHeight / 2;
-        Paint.surface(graphics, x, y, hubWidth, hubHeight, 14, chosen, 1.0F, ClientSettings.wheelColor());
+        if (!ru.vedamirs.exfa.render.GradientFill.plate(graphics, x, y, hubWidth, hubHeight, 14, ru.vedamirs.exfa.ui.GradientStyle.Target.WHEEL)) {
+            Paint.surface(graphics, x, y, hubWidth, hubHeight, 14, chosen, 1.0F, ClientSettings.wheelColor());
+        }
         if (skin != null) {
             drawFace(graphics, skin, centerX - faceSize / 2, y + 5, faceSize);
         }
@@ -299,7 +305,9 @@ public final class ContextMenuScreen extends Screen {
     }
 
     private void drawCard(GuiGraphics graphics, Entry entry, int x, int y, boolean hovered) {
-        Paint.surface(graphics, x, y, cardWidth, cardHeight, 10, hovered, 1.0F, ClientSettings.wheelColor());
+        if (!ru.vedamirs.exfa.render.GradientFill.plate(graphics, x, y, cardWidth, cardHeight, 10, ru.vedamirs.exfa.ui.GradientStyle.Target.WHEEL)) {
+            Paint.surface(graphics, x, y, cardWidth, cardHeight, 10, hovered, 1.0F, ClientSettings.wheelColor());
+        }
         int pad = 8;
         String title = entry.title().getString();
         String subtitle = entry.subtitle().getString();

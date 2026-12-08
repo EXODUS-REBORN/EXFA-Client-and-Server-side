@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.fabricmc.loader.api.FabricLoader;
+import ru.vedamirs.exfa.render.GradientTextures;
+import ru.vedamirs.exfa.ui.GradientStyle;
 
 public final class ClientSettings {
     private static final Gson GSON = new Gson();
@@ -22,6 +24,9 @@ public final class ClientSettings {
     private static int wheelColor = 0xFF161820;
     private static int textColor = 0xFFF4F7FB;
     private static String font = "";
+    private static final GradientStyle PANEL_GRADIENT = GradientStyle.create();
+    private static final GradientStyle WHEEL_GRADIENT = GradientStyle.create();
+    private static final GradientStyle WINDOW_GRADIENT = GradientStyle.create();
 
     static {
         load();
@@ -115,6 +120,23 @@ public final class ClientSettings {
         panelColor = 0xFF161820;
         wheelColor = 0xFF161820;
         textColor = 0xFFF4F7FB;
+        PANEL_GRADIENT.reset();
+        WHEEL_GRADIENT.reset();
+        WINDOW_GRADIENT.reset();
+        GradientTextures.markAll();
+        save();
+    }
+
+    public static GradientStyle gradient(GradientStyle.Target target) {
+        return switch (target) {
+            case PANEL -> PANEL_GRADIENT;
+            case WHEEL -> WHEEL_GRADIENT;
+            case WINDOW -> WINDOW_GRADIENT;
+        };
+    }
+
+    public static void store() {
+        GradientTextures.markAll();
         save();
     }
 
@@ -183,6 +205,12 @@ public final class ClientSettings {
             if (stored != null && stored.wheelColor != null) {
                 wheelColor = opaqueIfNeeded(stored.wheelColor);
             }
+            if (stored != null) {
+                PANEL_GRADIENT.apply(stored.panelGradient);
+                WHEEL_GRADIENT.apply(stored.wheelGradient);
+                WINDOW_GRADIENT.apply(stored.windowGradient);
+                GradientTextures.markAll();
+            }
             if (stored != null && stored.textColor != null) {
                 textColor = opaqueIfNeeded(stored.textColor);
             }
@@ -241,6 +269,9 @@ public final class ClientSettings {
             stored.panelColor = panelColor;
             stored.wheelColor = wheelColor;
             stored.textColor = textColor;
+            stored.panelGradient = PANEL_GRADIENT.snapshot();
+            stored.wheelGradient = WHEEL_GRADIENT.snapshot();
+            stored.windowGradient = WINDOW_GRADIENT.snapshot();
             Files.writeString(FILE, GSON.toJson(stored), StandardCharsets.UTF_8);
         } catch (IOException exception) {
             // The toggle still applies until the game closes.
@@ -261,5 +292,8 @@ public final class ClientSettings {
         Integer panelColor;
         Integer wheelColor;
         Integer textColor;
+        GradientStyle.Saved panelGradient;
+        GradientStyle.Saved wheelGradient;
+        GradientStyle.Saved windowGradient;
     }
 }

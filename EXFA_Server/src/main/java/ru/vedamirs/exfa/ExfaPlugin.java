@@ -20,7 +20,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class ExfaPlugin extends JavaPlugin {
-    public static final String VERSION = "1.1.7";
+    public static final String VERSION = "1.1.13";
     private final Map<UUID, Location> backs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> mutes = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> vanished = new ConcurrentHashMap<>();
@@ -29,6 +29,7 @@ public final class ExfaPlugin extends JavaPlugin {
     private Records records;
     private ExfaCommands commands;
     private Link link;
+    private DirectLink direct;
     private PlayerListChannel players;
     private File dataFile;
     private YamlConfiguration data;
@@ -47,6 +48,8 @@ public final class ExfaPlugin extends JavaPlugin {
         this.commands = commands;
         link = new Link(this);
         link.register();
+        direct = new DirectLink(this, link);
+        direct.start();
         InvseeListener inventory = new InvseeListener(this);
         ProtectionListener protection = new ProtectionListener(this);
         for (String name : List.of(
@@ -67,8 +70,49 @@ public final class ExfaPlugin extends JavaPlugin {
         new InspectChannel(this).register();
         SiteChannel.register(this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, "bungeecord:main");
+        getServer().getMessenger().registerOutgoingPluginChannel(this, "exfa:move");
+        getServer().getMessenger().registerOutgoingPluginChannel(this, "exfa:link");
         hideShortCommands();
         getServer().getOnlinePlayers().forEach(this::hideVanishedFrom);
+    }
+
+    @Override
+    public void onDisable() {
+        if (direct != null) {
+            direct.close();
+        }
+    }
+
+    public DirectLink directLink() {
+        return direct;
+    }
+
+    public int directPort() {
+        int configured = getConfig().getInt("direct-port", 0);
+        if (configured > 0) {
+            return configured;
+        }
+        if ("build".equalsIgnoreCase(serverName())) {
+            return 25780;
+        }
+        if ("dev".equalsIgnoreCase(serverName())) {
+            return 25935;
+        }
+        return 0;
+    }
+
+    public String directPeer() {
+        String configured = getConfig().getString("direct-peer", "");
+        if (configured != null && !configured.isBlank()) {
+            return configured;
+        }
+        if ("build".equalsIgnoreCase(serverName())) {
+            return "95.216.92.72:25935";
+        }
+        if ("dev".equalsIgnoreCase(serverName())) {
+            return "95.217.53.188:25780";
+        }
+        return "";
     }
 
     public void remember(Player player) {
@@ -389,24 +433,13 @@ public final class ExfaPlugin extends JavaPlugin {
         if (via == null || server == null || server.isBlank()) {
             return;
         }
-        try {
-            java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
-            java.io.DataOutputStream output = new java.io.DataOutputStream(raw);
-            if (target != null) {
-                output.writeUTF("Connect");
-                output.writeUTF(server);
-            } else {
-                output.writeUTF("ConnectOther");
-                output.writeUTF(who);
-                output.writeUTF(server);
-            }
-            via.sendPluginMessage(this, "bungeecord:main", raw.toByteArray());
-            if (carrier != null && carrier.isOnline()) {
-                String seen = link == null ? serverName() : link.here();
-                carrier.sendMessage("Перенос " + who + " на " + server + ". Этот сервер для прокси: " + seen);
-            }
-        } catch (java.io.IOException exception) {
-            getLogger().warning("Could not send " + who + " to " + server + ": " + exception.getMessage());
+        byte[] move = (server + "\n" + who).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (link != null) {
+            link.openChannel(via, "exfa:move");
+        }
+        via.sendPluginMessage(this, "exfa:move", move);
+        if (carrier != null && carrier.isOnline()) {
+            carrier.sendMessage("Перенос " + who + " на " + server + ".");
         }
     }
 

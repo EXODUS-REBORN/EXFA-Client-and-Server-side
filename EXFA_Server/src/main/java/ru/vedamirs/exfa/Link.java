@@ -30,6 +30,8 @@ public final class Link implements PluginMessageListener {
     private final List<RemotePerson> remote = new ArrayList<>();
     private final Set<String> peers = ConcurrentHashMap.newKeySet();
     private volatile String detected = "";
+    private boolean warnedProxy;
+    private boolean openedChannel;
 
     public Link(ExfaPlugin plugin) {
         this.plugin = plugin;
@@ -39,6 +41,8 @@ public final class Link implements PluginMessageListener {
     public void register() {
         plugin.getServer().getMessenger().registerOutgoingPluginChannel(plugin, BUNGEE);
         plugin.getServer().getMessenger().registerIncomingPluginChannel(plugin, BUNGEE, this);
+        plugin.getServer().getMessenger().registerOutgoingPluginChannel(plugin, "exfa:link");
+        plugin.getServer().getMessenger().registerIncomingPluginChannel(plugin, "exfa:link", this);
         Bukkit.getScheduler().runTaskTimer(plugin, this::refresh, 40L, 100L);
     }
 
@@ -52,10 +56,32 @@ public final class Link implements PluginMessageListener {
         }
     }
 
+    public void openChannel(Player player) {
+        openChannel(player, BUNGEE);
+    }
+
+    public void openChannel(Player player, String channel) {
+        if (player == null || channel == null || player.getListeningPluginChannels().contains(channel)) {
+            return;
+        }
+        try {
+            player.getClass().getMethod("addChannel", String.class).invoke(player, channel);
+            if (!openedChannel) {
+                openedChannel = true;
+                plugin.getLogger().info("EXFA opened the proxy channel. The proxy had not registered it on this player.");
+            }
+        } catch (ReflectiveOperationException exception) {
+            if (!openedChannel) {
+                openedChannel = true;
+                plugin.getLogger().warning("EXFA could not open the proxy channel: " + exception.getMessage());
+            }
+        }
+    }
+
     public void hello(Player player) {
         raw(player, packet("GetServer"));
         raw(player, packet("GetServers"));
-        refresh();
+        ask(player);
     }
 
     public void mirror(String op, String rest) {
@@ -147,6 +173,10 @@ public final class Link implements PluginMessageListener {
 
     @Override
     public void onPluginMessageReceived(String channel, Player player, byte[] message) {
+        if ("exfa:link".equals(channel)) {
+            takeLink(player, message);
+            return;
+        }
         if (!BUNGEE.equals(channel) || message == null || message.length == 0) {
             return;
         }
@@ -190,10 +220,66 @@ public final class Link implements PluginMessageListener {
             return;
         }
         if (detected.isBlank()) {
-            hello(carrier);
+            raw(carrier, packet("GetServer"));
+            raw(carrier, packet("GetServers"));
+            if (!warnedProxy) {
+                warnedProxy = true;
+                plugin.getLogger().warning("EXFA proxy has not answered yet. In velocity.toml set bungee-plugin-message-channel = true, then restart the proxy.");
+            }
         }
+        askProxy(carrier);
+    }
+
+    public void requestList(Player player) {
+        askProxy(player);
+    }
+
+    private void askProxy(Player carrier) {
+        if (carrier == null || !carrier.isOnline()) {
+            return;
+        }
+        openChannel(carrier, "exfa:link");
+        carrier.sendPluginMessage(plugin, "exfa:link", "LIST".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private void takeLink(Player player, byte[] message) {
+        if (message == null || message.length == 0) {
+            return;
+        }
+        String text = new String(message, java.nio.charset.StandardCharsets.UTF_8);
+        if (text.startsWith("LIST")) {
+            rememberProxy(text.startsWith("LIST\n") ? text.substring(5) : "");
+            return;
+        }
+        if (text.startsWith("BODY\n")) {
+            accept(player, text.substring(5));
+        }
+    }
+
+    private void rememberProxy(String reply) {
+        String here = here();
+        java.util.List<RemotePerson> next = new java.util.ArrayList<>();
+        for (String line : reply.split("\n")) {
+            String[] parts = line.split("\\|");
+            if (parts.length < 3 || parts[0].isBlank() || parts[2].equalsIgnoreCase(here)) {
+                continue;
+            }
+            next.add(new RemotePerson(parts[0], true, parts[2]));
+        }
+        synchronized (remote) {
+            remote.clear();
+            remote.addAll(next);
+        }
+        plugin.pushPlayers();
+    }
+
+    public void deliver(String body) {
+        accept(null, body);
+    }
+
+    private void ask(Player carrier) {
         for (String peer : peers) {
-            send(carrier, peer, "players", "", reply -> remember(peer, reply));
+            send(carrier, peer, "players", "", reply -> remember(peer, reply), true);
         }
     }
 
@@ -490,7 +576,11 @@ public final class Link implements PluginMessageListener {
     }
 
     private void send(Player admin, String server, String op, String rest, Consumer<String> callback) {
-        send(admin, server, "ask", null, op, rest, callback);
+        send(admin, server, "ask", null, op, rest, callback, false);
+    }
+
+    private void send(Player admin, String server, String op, String rest, Consumer<String> callback, boolean quiet) {
+        send(admin, server, "ask", null, op, rest, callback, quiet);
     }
 
     private void send(Player admin, String server, String kind, String id, String result, Consumer<String> callback) {
@@ -498,6 +588,10 @@ public final class Link implements PluginMessageListener {
     }
 
     private void send(Player carrier, String server, String kind, String id, String op, String rest, Consumer<String> callback) {
+        send(carrier, server, kind, id, op, rest, callback, false);
+    }
+
+    private void send(Player carrier, String server, String kind, String id, String op, String rest, Consumer<String> callback, boolean quiet) {
         if (plugin.linkSecret().isBlank()) {
             if (callback != null && carrier != null) {
                 carrier.sendMessage("В config.yml EXFA не задан link-secret.");
@@ -509,14 +603,10 @@ public final class Link implements PluginMessageListener {
             waiting.put(request, callback);
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 Consumer<String> pending = waiting.remove(request);
-                if (pending != null && carrier != null && carrier.isOnline()) {
+                if (!quiet && pending != null && carrier != null && carrier.isOnline()) {
                     carrier.sendMessage(server + " не ответил.");
                 }
             }, 100L);
-        }
-        Player via = carrier != null && carrier.isOnline() ? carrier : Bukkit.getOnlinePlayers().stream().findFirst().orElse(null);
-        if (via == null) {
-            return;
         }
         String body = plugin.linkSecret() + "\n" + request + "\n" + kind + "\n" + op + "\n" + here() + "\n" + (rest == null ? "" : rest);
         byte[] payload = body.getBytes(StandardCharsets.UTF_8);
@@ -524,6 +614,16 @@ public final class Link implements PluginMessageListener {
             if (carrier != null) {
                 carrier.sendMessage("Пакет для " + server + " слишком большой.");
             }
+            return;
+        }
+        Player via = carrier != null && carrier.isOnline() ? carrier : Bukkit.getOnlinePlayers().stream().findFirst().orElse(null);
+        if (proxySend(server, body, via)) {
+            return;
+        }
+        if (plugin.directLink() != null && plugin.directLink().send(body)) {
+            return;
+        }
+        if (via == null) {
             return;
         }
         try {
@@ -534,10 +634,24 @@ public final class Link implements PluginMessageListener {
             output.writeUTF("exfa:link");
             output.writeShort(payload.length);
             output.write(payload);
+            openChannel(via);
             via.sendPluginMessage(plugin, BUNGEE, raw.toByteArray());
         } catch (IOException exception) {
             plugin.getLogger().warning("EXFA link was not sent: " + exception.getMessage());
         }
+    }
+
+    private boolean proxySend(String server, String body, Player via) {
+        if (via == null || !via.isOnline() || server == null || server.isBlank()) {
+            return false;
+        }
+        byte[] data = ("TO " + server + "\n" + body).getBytes(StandardCharsets.UTF_8);
+        if (data.length > 30000) {
+            return false;
+        }
+        openChannel(via, "exfa:link");
+        via.sendPluginMessage(plugin, "exfa:link", data);
+        return true;
     }
 
     private static String[] splitHeader(String body) {
@@ -567,7 +681,8 @@ public final class Link implements PluginMessageListener {
     }
 
     private void raw(Player player, byte[] data) {
-        if (data.length > 0) {
+        if (player != null && data.length > 0) {
+            openChannel(player);
             player.sendPluginMessage(plugin, BUNGEE, data);
         }
     }

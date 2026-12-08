@@ -36,13 +36,47 @@ public final class PlayerListChannel implements PluginMessageListener {
     }
 
     private void deliver(Player player) {
+        if (!plugin.isEnabled()) {
+            return;
+        }
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            if (!plugin.isEnabled()) {
+                return;
+            }
             List<NamedPlayer> people = new ArrayList<>();
             try {
                 people.addAll(collectOffline());
             } catch (RuntimeException exception) {
                 plugin.getLogger().warning("Offline player list was not read: " + exception.getMessage());
             }
+            finishList(player, people, false);
+        });
+    }
+
+    @Override
+    public void onPluginMessageReceived(String channel, Player player, byte[] message) {
+        if (!CHANNEL.equals(channel) || !staff(player) || !plugin.isEnabled()) {
+            return;
+        }
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            if (!plugin.isEnabled()) {
+                return;
+            }
+            List<NamedPlayer> people = new ArrayList<>();
+            try {
+                people.addAll(collectOffline());
+            } catch (RuntimeException exception) {
+                plugin.getLogger().warning("Offline player list was not read: " + exception.getMessage());
+            }
+            finishList(player, people, true);
+        });
+    }
+
+    private void finishList(Player player, List<NamedPlayer> people, boolean withSite) {
+        if (!plugin.isEnabled()) {
+            return;
+        }
+        try {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (!player.isOnline()) {
                     return;
@@ -53,42 +87,16 @@ public final class PlayerListChannel implements PluginMessageListener {
                 warps.sort(String.CASE_INSENSITIVE_ORDER);
                 try {
                     player.sendPluginMessage(plugin, CHANNEL, encode(people, warps, plugin.link().here()));
+                    if (withSite) {
+                        SiteChannel.send(plugin, player);
+                    }
                 } catch (RuntimeException exception) {
                     plugin.getLogger().warning("Player list was not sent: " + exception.getMessage());
                 }
             });
-        });
-    }
-
-    @Override
-    public void onPluginMessageReceived(String channel, Player player, byte[] message) {
-        if (!CHANNEL.equals(channel) || !staff(player)) {
-            return;
+        } catch (org.bukkit.plugin.IllegalPluginAccessException ignored) {
+            // The plugin was turned off while the list was still being built.
         }
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            List<NamedPlayer> people = new ArrayList<>();
-            try {
-                people.addAll(collectOffline());
-            } catch (RuntimeException exception) {
-                plugin.getLogger().warning("Offline player list was not read: " + exception.getMessage());
-            }
-            List<NamedPlayer> snapshot = people;
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                if (!player.isOnline()) {
-                    return;
-                }
-                mergeOnline(snapshot);
-                mergeRemote(snapshot);
-                List<String> warps = new ArrayList<>(plugin.warps());
-                warps.sort(String.CASE_INSENSITIVE_ORDER);
-                try {
-                    player.sendPluginMessage(plugin, CHANNEL, encode(snapshot, warps, plugin.link().here()));
-                    SiteChannel.send(plugin, player);
-                } catch (RuntimeException exception) {
-                    plugin.getLogger().warning("Player list was not sent: " + exception.getMessage());
-                }
-            });
-        });
     }
 
     private static boolean staff(Player player) {

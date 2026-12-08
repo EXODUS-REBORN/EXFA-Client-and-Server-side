@@ -1,6 +1,7 @@
 package ru.vedamirs.exfa.ui;
 
 import net.minecraft.client.gui.GuiGraphics;
+import ru.vedamirs.exfa.render.GradientFill;
 import ru.vedamirs.exfa.render.VectorGraphics;
 
 public final class Paint {
@@ -49,6 +50,13 @@ public final class Paint {
     }
 
     public static void surface(GuiGraphics graphics, int x, int y, int width, int height, int radius, boolean hot, float ignored) {
+        if (GradientFill.plate(graphics, x, y, width, height, radius, GradientStyle.Target.PANEL)) {
+            if (hot) {
+                int base = ru.vedamirs.exfa.browser.ClientSettings.panelColor();
+                VectorGraphics.drawGlow(graphics, x, y, width, height, radius, shade(lighten(base, 36), 1.0F));
+            }
+            return;
+        }
         surface(graphics, x, y, width, height, radius, hot, ignored, ru.vedamirs.exfa.browser.ClientSettings.panelColor());
     }
 
