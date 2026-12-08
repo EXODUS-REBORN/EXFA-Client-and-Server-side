@@ -8,11 +8,15 @@ import java.util.Locale;
 import java.util.Map;
 
 public final class ListedPlayers {
-    public record Person(String name, boolean online) {
+    public record Person(String name, boolean online, String server) {
+        public Person(String name, boolean online) {
+            this(name, online, "");
+        }
     }
 
     private static volatile List<Person> people = List.of();
     private static volatile boolean loaded;
+    private static volatile String here = "";
 
     private ListedPlayers() {
     }
@@ -47,7 +51,8 @@ public final class ListedPlayers {
             }
             Person previous = byName.get(key(name));
             if (previous == null || !previous.online) {
-                byName.put(key(name), new Person(name, true));
+                String server = previous == null ? "" : previous.server;
+                byName.put(key(name), new Person(name, true, server));
             }
         }
         people = sort(byName);
@@ -72,6 +77,32 @@ public final class ListedPlayers {
             }
         }
         return null;
+    }
+
+    public static void here(String name) {
+        here = name == null ? "" : name;
+    }
+
+    public static String here() {
+        return here;
+    }
+
+    public static List<String> servers() {
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        if (!here.isBlank()) {
+            names.add(here);
+        }
+        for (Person person : people) {
+            if (person.server() == null || person.server().isBlank()) {
+                continue;
+            }
+            for (String part : person.server().split(",")) {
+                if (!part.isBlank()) {
+                    names.add(part.trim());
+                }
+            }
+        }
+        return new ArrayList<>(names);
     }
 
     private static List<Person> sort(Map<String, Person> byName) {

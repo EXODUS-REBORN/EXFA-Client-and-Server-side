@@ -11,7 +11,7 @@ import ru.vedamirs.exfa.render.ExfaPipelines;
 import ru.vedamirs.exfa.render.ExfaText;
 
 public final class ExfaClient implements ClientModInitializer {
-    public static final String VERSION = "1.2.4";
+    public static final String VERSION = "1.2.10";
     private static GrapheneContext graphene;
     private static KeybindManager keys;
 
@@ -26,6 +26,7 @@ public final class ExfaClient implements ClientModInitializer {
         keys = new KeybindManager();
         LoginNoticeHud.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            ru.vedamirs.exfa.render.VectorGraphics.resetBlur();
             keys.onClientTick(client);
             LoginNoticeHud.tick(client);
         });

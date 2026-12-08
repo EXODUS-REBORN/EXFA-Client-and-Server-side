@@ -27,6 +27,39 @@ public final class PlayerListChannel implements PluginMessageListener {
         plugin.getServer().getMessenger().registerIncomingPluginChannel(plugin, CHANNEL, this);
     }
 
+    public void pushOnlineStaff() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (staff(player)) {
+                deliver(player);
+            }
+        }
+    }
+
+    private void deliver(Player player) {
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            List<NamedPlayer> people = new ArrayList<>();
+            try {
+                people.addAll(collectOffline());
+            } catch (RuntimeException exception) {
+                plugin.getLogger().warning("Offline player list was not read: " + exception.getMessage());
+            }
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (!player.isOnline()) {
+                    return;
+                }
+                mergeOnline(people);
+                mergeRemote(people);
+                List<String> warps = new ArrayList<>(plugin.warps());
+                warps.sort(String.CASE_INSENSITIVE_ORDER);
+                try {
+                    player.sendPluginMessage(plugin, CHANNEL, encode(people, warps, plugin.link().here()));
+                } catch (RuntimeException exception) {
+                    plugin.getLogger().warning("Player list was not sent: " + exception.getMessage());
+                }
+            });
+        });
+    }
+
     @Override
     public void onPluginMessageReceived(String channel, Player player, byte[] message) {
         if (!CHANNEL.equals(channel) || !staff(player)) {
@@ -45,10 +78,11 @@ public final class PlayerListChannel implements PluginMessageListener {
                     return;
                 }
                 mergeOnline(snapshot);
+                mergeRemote(snapshot);
                 List<String> warps = new ArrayList<>(plugin.warps());
                 warps.sort(String.CASE_INSENSITIVE_ORDER);
                 try {
-                    player.sendPluginMessage(plugin, CHANNEL, encode(snapshot, warps));
+                    player.sendPluginMessage(plugin, CHANNEL, encode(snapshot, warps, plugin.link().here()));
                     SiteChannel.send(plugin, player);
                 } catch (RuntimeException exception) {
                     plugin.getLogger().warning("Player list was not sent: " + exception.getMessage());
@@ -72,30 +106,32 @@ public final class PlayerListChannel implements PluginMessageListener {
                 || player.hasPermission("exfa.stun");
     }
 
-    private static List<NamedPlayer> collectOffline() {
+    private List<NamedPlayer> collectOffline() {
         List<NamedPlayer> people = new ArrayList<>();
         for (OfflinePlayer offline : Bukkit.getOfflinePlayers()) {
             String name = offline.getName();
             if (name == null || name.isBlank()) {
                 continue;
             }
-            people.add(new NamedPlayer(name, false));
+            people.add(new NamedPlayer(name, false, plugin.link().here()));
         }
         return people;
     }
 
-    private static void mergeOnline(List<NamedPlayer> people) {
+    private void mergeOnline(List<NamedPlayer> people) {
+        String here = plugin.link().here();
         for (Player online : Bukkit.getOnlinePlayers()) {
             boolean known = false;
             for (NamedPlayer person : people) {
                 if (person.name.equalsIgnoreCase(online.getName())) {
                     person.online = true;
+                    person.server = here;
                     known = true;
                     break;
                 }
             }
             if (!known) {
-                people.add(new NamedPlayer(online.getName(), true));
+                people.add(new NamedPlayer(online.getName(), true, here));
             }
         }
         people.sort(Comparator
@@ -116,7 +152,29 @@ public final class PlayerListChannel implements PluginMessageListener {
         }
     }
 
-    private static byte[] encode(List<NamedPlayer> people, List<String> warps) {
+    private void mergeRemote(List<NamedPlayer> people) {
+        for (Link.RemotePerson remote : plugin.link().remote()) {
+            NamedPlayer found = null;
+            for (NamedPlayer person : people) {
+                if (person.name.equalsIgnoreCase(remote.name())) {
+                    found = person;
+                    break;
+                }
+            }
+            if (found == null) {
+                people.add(new NamedPlayer(remote.name(), remote.online(), remote.server()));
+                continue;
+            }
+            if (remote.online() && !found.online) {
+                found.online = true;
+                found.server = remote.server();
+            } else if (!remote.online() && !found.server.equalsIgnoreCase(remote.server()) && !found.server.contains(remote.server())) {
+                found.server = found.server.isBlank() ? remote.server() : found.server + "," + remote.server();
+            }
+        }
+    }
+
+    private static byte[] encode(List<NamedPlayer> people, List<String> warps, String here) {
         try {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             DataOutputStream out = new DataOutputStream(bytes);
@@ -124,6 +182,7 @@ public final class PlayerListChannel implements PluginMessageListener {
             for (NamedPlayer person : people) {
                 out.writeUTF(person.name);
                 out.writeBoolean(person.online);
+                out.writeUTF(person.server == null ? "" : person.server);
             }
             int warpBytes = 4;
             int keep = 0;
@@ -139,6 +198,7 @@ public final class PlayerListChannel implements PluginMessageListener {
             for (int i = 0; i < keep; i++) {
                 out.writeUTF(warps.get(i));
             }
+            out.writeUTF(here == null ? "" : here);
             return bytes.toByteArray();
         } catch (IOException exception) {
             return new byte[] {0, 0, 0, 0};
@@ -148,10 +208,12 @@ public final class PlayerListChannel implements PluginMessageListener {
     private static final class NamedPlayer {
         private final String name;
         private boolean online;
+        private String server;
 
-        private NamedPlayer(String name, boolean online) {
+        private NamedPlayer(String name, boolean online, String server) {
             this.name = name;
             this.online = online;
+            this.server = server == null ? "" : server;
         }
     }
 }

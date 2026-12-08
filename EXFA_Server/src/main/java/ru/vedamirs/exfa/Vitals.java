@@ -172,6 +172,8 @@ public final class Vitals {
         text.append("food ").append(player.getFoodLevel()).append('\n');
         AttributeInstance armor = player.getAttribute(Attribute.ARMOR);
         text.append("armor ").append(armor == null ? 0 : (int) Math.round(armor.getValue())).append('\n');
+        text.append("walk ").append(trim(Math.max(1.0D, Math.min(10.0D, player.getWalkSpeed() / 0.2D)))).append('\n');
+        text.append("fly ").append(trim(Math.max(1.0D, Math.min(10.0D, player.getFlySpeed() * 10.0D)))).append('\n');
         for (PotionEffect effect : player.getActivePotionEffects()) {
             NamespacedKey key = effect.getType().getKey();
             int seconds = effect.getDuration() < 0 || effect.isInfinite() ? -1 : effect.getDuration() / 20;
@@ -188,7 +190,93 @@ public final class Vitals {
                 appendItem(text, slot, inventory.getItem(slot));
             }
         }
+        for (Attribute attribute : Registry.ATTRIBUTE) {
+            AttributeInstance instance = player.getAttribute(attribute);
+            if (instance == null) {
+                continue;
+            }
+            text.append("attr ").append(attribute.getKey()).append(' ')
+                    .append(trim(instance.getBaseValue())).append(' ')
+                    .append(trim(instance.getValue())).append('\n');
+        }
         return text.toString();
+    }
+
+    public static String describe(org.bukkit.entity.Player admin, String name, boolean ender, boolean selfEnder) {
+        return attachSelf(admin, text(name, ender), selfEnder);
+    }
+
+    public static String attachSelf(org.bukkit.entity.Player admin, String body, boolean selfEnder) {
+        if (admin == null || body == null || !body.startsWith("ok")) {
+            return body == null ? "" : body;
+        }
+        StringBuilder extra = new StringBuilder(body);
+        if (!extra.toString().endsWith("\n")) {
+            extra.append('\n');
+        }
+        if (selfEnder) {
+            for (int slot = 0; slot < admin.getEnderChest().getSize(); slot++) {
+                appendNamed(extra, "self", slot, admin.getEnderChest().getItem(slot));
+            }
+        } else {
+            for (int slot = 0; slot <= 40; slot++) {
+                appendNamed(extra, "self", slot, admin.getInventory().getItem(slot));
+            }
+        }
+        Hold held = HOLD.get(admin.getUniqueId());
+        if (held != null && held.stack != null && !held.stack.getType().isAir() && held.stack.getAmount() > 0) {
+            extra.append("hold ").append(held.stack.getType().getKey()).append(' ').append(held.stack.getAmount()).append('\n');
+        } else {
+            extra.append("hold none\n");
+        }
+        appendEdit(extra, EDIT.get(admin.getUniqueId()));
+        return extra.toString();
+    }
+
+    public static ItemStack lift(org.bukkit.entity.Player admin, String target, String container, int slot) {
+        ItemStack stack = fetch(admin, target, container, slot);
+        if (stack == null || stack.getType().isAir()) {
+            return null;
+        }
+        ItemStack copy = stack.clone();
+        put(admin, target, container, slot, null);
+        return copy;
+    }
+
+    public static ItemStack swapIn(org.bukkit.entity.Player admin, String target, String container, int slot, ItemStack incoming) {
+        ItemStack previous = fetch(admin, target, container, slot);
+        put(admin, target, container, slot, incoming);
+        if (previous == null || previous.getType().isAir()) {
+            return null;
+        }
+        return previous.clone();
+    }
+
+    public static void hold(org.bukkit.entity.Player admin, String target, String container, int slot, ItemStack stack) {
+        if (stack == null || stack.getType().isAir()) {
+            HOLD.remove(admin.getUniqueId());
+            return;
+        }
+        HOLD.put(admin.getUniqueId(), new Hold(target, container, slot, stack));
+    }
+
+    public static ItemStack takeHold(org.bukkit.entity.Player admin) {
+        Hold held = HOLD.remove(admin.getUniqueId());
+        return held == null ? null : held.stack;
+    }
+
+    public static String pack(ItemStack stack) {
+        if (stack == null || stack.getType().isAir()) {
+            return "";
+        }
+        return java.util.Base64.getEncoder().encodeToString(stack.serializeAsBytes());
+    }
+
+    public static ItemStack unpack(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return ItemStack.deserializeBytes(java.util.Base64.getDecoder().decode(raw));
     }
 
     private static String offlineText(String name, OfflineItems.FileView view, boolean ender) throws IOException {
@@ -228,6 +316,13 @@ public final class Vitals {
             return;
         }
         text.append("item ").append(slot).append(' ').append(stack.getType().getKey()).append(' ').append(stack.getAmount()).append('\n');
+    }
+
+    private static void appendNamed(StringBuilder text, String prefix, int slot, ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
+            return;
+        }
+        text.append(prefix).append(' ').append(slot).append(' ').append(stack.getType().getKey()).append(' ').append(stack.getAmount()).append('\n');
     }
 
     private static ItemStack item(String name, boolean ender, int slot) {
@@ -356,6 +451,276 @@ public final class Vitals {
             return Integer.toString((int) Math.rint(value));
         }
         return String.format(Locale.US, "%.1f", value);
+    }
+
+    public static String pick(org.bukkit.entity.Player admin, String target, String container, int slot, boolean half) {
+        if (HOLD.containsKey(admin.getUniqueId())) {
+            return "Сначала положите взятый предмет.";
+        }
+        ItemStack stack = fetch(admin, target, container, slot);
+        if (stack == null || stack.getType().isAir()) {
+            return "Слот пуст.";
+        }
+        int amount = half ? Math.max(1, (stack.getAmount() + 1) / 2) : stack.getAmount();
+        ItemStack taken = stack.clone();
+        taken.setAmount(amount);
+        int left = stack.getAmount() - amount;
+        put(admin, target, container, slot, left <= 0 ? null : withAmount(stack, left));
+        HOLD.put(admin.getUniqueId(), new Hold(target, container, slot, taken));
+        return "Взято " + amount + " " + taken.getType().getKey();
+    }
+
+    public static String place(org.bukkit.entity.Player admin, String target, String container, int slot, boolean one) {
+        Hold hold = HOLD.get(admin.getUniqueId());
+        if (hold == null || hold.stack.getAmount() <= 0) {
+            HOLD.remove(admin.getUniqueId());
+            return "Нечего класть.";
+        }
+        int move = Math.min(one ? 1 : hold.stack.getAmount(), hold.stack.getAmount());
+        ItemStack dest = fetch(admin, target, container, slot);
+        if (dest == null || dest.getType().isAir()) {
+            put(admin, target, container, slot, withAmount(hold.stack, move));
+            hold.stack.setAmount(hold.stack.getAmount() - move);
+        } else if (dest.isSimilar(hold.stack)) {
+            int room = dest.getMaxStackSize() - dest.getAmount();
+            int moved = Math.min(room, move);
+            if (moved <= 0) {
+                return swap(admin, target, container, slot, hold, dest);
+            }
+            put(admin, target, container, slot, withAmount(dest, dest.getAmount() + moved));
+            hold.stack.setAmount(hold.stack.getAmount() - moved);
+        } else if (!one) {
+            return swap(admin, target, container, slot, hold, dest);
+        } else {
+            return "В слоте другой предмет.";
+        }
+        if (hold.stack.getAmount() <= 0) {
+            HOLD.remove(admin.getUniqueId());
+        }
+        return "Предмет переложен.";
+    }
+
+    public static String shift(org.bukkit.entity.Player admin, String target, String from, int slot, String to) {
+        ItemStack stack = fetch(admin, target, from, slot);
+        if (stack == null || stack.getType().isAir()) {
+            return "Слот пуст.";
+        }
+        int limit = "ender".equals(to) ? 26 : 40;
+        int dest = -1;
+        for (int index = 0; index <= limit; index++) {
+            ItemStack there = fetch(admin, target, to, index);
+            if (there != null && there.isSimilar(stack) && there.getAmount() < there.getMaxStackSize()) {
+                dest = index;
+                break;
+            }
+        }
+        if (dest < 0) {
+            for (int index = 0; index <= limit; index++) {
+                ItemStack there = fetch(admin, target, to, index);
+                if (there == null || there.getType().isAir()) {
+                    dest = index;
+                    break;
+                }
+            }
+        }
+        if (dest < 0) {
+            return "Во втором инвентаре нет места.";
+        }
+        ItemStack moving = stack.clone();
+        put(admin, target, from, slot, null);
+        ItemStack there = fetch(admin, target, to, dest);
+        if (there == null || there.getType().isAir()) {
+            put(admin, target, to, dest, moving);
+        } else {
+            int room = there.getMaxStackSize() - there.getAmount();
+            int moved = Math.min(room, moving.getAmount());
+            put(admin, target, to, dest, withAmount(there, there.getAmount() + moved));
+            if (moving.getAmount() > moved) {
+                put(admin, target, from, slot, withAmount(moving, moving.getAmount() - moved));
+            }
+        }
+        return "Предмет перенесён.";
+    }
+
+    public static void refund(org.bukkit.entity.Player admin) {
+        ItemStack editing = EDIT.remove(admin.getUniqueId());
+        if (editing != null && !editing.getType().isAir()) {
+            admin.getInventory().addItem(editing);
+        }
+        Hold hold = HOLD.remove(admin.getUniqueId());
+        if (hold == null) {
+            return;
+        }
+        ItemStack back = fetch(admin, hold.target, hold.container, hold.slot);
+        if (back == null || back.getType().isAir()) {
+            put(admin, hold.target, hold.container, hold.slot, hold.stack);
+            return;
+        }
+        admin.getInventory().addItem(hold.stack);
+    }
+
+    public static String meta(org.bukkit.entity.Player admin, String target, String container, int slot, String mode, String value) {
+        ItemStack stack = fetch(admin, target, container, slot);
+        if (stack == null || stack.getType().isAir()) {
+            return "Слот пуст.";
+        }
+        if ("snbt".equals(mode)) {
+            String result = applySnbt(stack, value);
+            put(admin, target, container, slot, stack);
+            return result;
+        }
+        org.bukkit.inventory.meta.ItemMeta itemMeta = stack.getItemMeta();
+        if (itemMeta == null) {
+            return "У предмета нет меты.";
+        }
+        var serializer = net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand();
+        boolean clear = value == null || value.isBlank() || "~".equals(value);
+        if ("name".equals(mode)) {
+            itemMeta.displayName(clear ? null : serializer.deserialize(value));
+        } else if ("lore".equals(mode)) {
+            if (clear) {
+                itemMeta.lore(null);
+            } else {
+                itemMeta.lore(java.util.Arrays.stream(value.split("\\|")).map(serializer::deserialize).toList());
+            }
+        } else {
+            return "Режим: name, lore или snbt.";
+        }
+        stack.setItemMeta(itemMeta);
+        put(admin, target, container, slot, stack);
+        return "Предмет изменён.";
+    }
+
+    public static String attribute(String name, String key, Double value, boolean reset) {
+        org.bukkit.entity.Player player = org.bukkit.Bukkit.getPlayerExact(name);
+        if (player == null) {
+            return "Игрок не в сети.";
+        }
+        org.bukkit.NamespacedKey parsed = key.contains(":")
+                ? org.bukkit.NamespacedKey.fromString(key)
+                : org.bukkit.NamespacedKey.minecraft(key);
+        org.bukkit.attribute.Attribute attribute = parsed == null ? null : org.bukkit.Registry.ATTRIBUTE.get(parsed);
+        if (attribute == null) {
+            return "Нет атрибута " + key;
+        }
+        org.bukkit.attribute.AttributeInstance instance = player.getAttribute(attribute);
+        if (instance == null) {
+            return "У игрока нет атрибута " + key;
+        }
+        if (reset) {
+            instance.setBaseValue(instance.getDefaultValue());
+            return "Атрибут сброшен: " + attribute.getKey();
+        }
+        instance.setBaseValue(value);
+        return attribute.getKey() + " = " + trim(value);
+    }
+
+    private static String applySnbt(ItemStack stack, String snbt) {
+        try {
+            Class<?> parser = Class.forName("net.minecraft.nbt.TagParser");
+            Object tag = parser.getMethod("parseCompoundFully", String.class).invoke(null, snbt);
+            Class<?> craft = Class.forName("org.bukkit.craftbukkit.inventory.CraftItemStack");
+            Class<?> nmsItem = Class.forName("net.minecraft.world.item.ItemStack");
+            Object nms = craft.getMethod("asNMSCopy", ItemStack.class).invoke(null, stack);
+            java.lang.reflect.Method apply = null;
+            for (java.lang.reflect.Method method : nms.getClass().getMethods()) {
+                if ("applyComponents".equals(method.getName()) && method.getParameterCount() == 1) {
+                    apply = method;
+                    break;
+                }
+            }
+            if (apply == null) {
+                return "SNBT прочитан, но сервер не принял applyComponents. Название и lore применяются отдельно.";
+            }
+            apply.invoke(nms, tag);
+            ItemStack updated = (ItemStack) craft.getMethod("asBukkitCopy", nmsItem).invoke(null, nms);
+            if (updated.getItemMeta() != null) {
+                stack.setItemMeta(updated.getItemMeta());
+            }
+            return "NBT применён.";
+        } catch (ReflectiveOperationException exception) {
+            Throwable cause = exception.getCause() == null ? exception : exception.getCause();
+            return "NBT не применён: " + cause.getMessage();
+        }
+    }
+
+    private static ItemStack withAmount(ItemStack stack, int amount) {
+        ItemStack copy = stack.clone();
+        copy.setAmount(amount);
+        return copy;
+    }
+
+    private static ItemStack fetch(org.bukkit.entity.Player admin, String target, String container, int slot) {
+        if ("edit".equals(container)) {
+            return EDIT.get(admin.getUniqueId());
+        }
+        if ("selfender".equals(container)) {
+            return admin.getEnderChest().getItem(slot);
+        }
+        if ("self".equals(container)) {
+            return admin.getInventory().getItem(slot);
+        }
+        return item(target, "ender".equals(container), slot);
+    }
+
+    private static void put(org.bukkit.entity.Player admin, String target, String container, int slot, ItemStack stack) {
+        if ("edit".equals(container)) {
+            if (stack == null || stack.getType().isAir()) {
+                EDIT.remove(admin.getUniqueId());
+            } else {
+                EDIT.put(admin.getUniqueId(), stack.clone());
+            }
+            return;
+        }
+        if ("selfender".equals(container)) {
+            if (slot >= 0 && slot < admin.getEnderChest().getSize()) {
+                admin.getEnderChest().setItem(slot, stack);
+            }
+            return;
+        }
+        if ("self".equals(container)) {
+            admin.getInventory().setItem(slot, stack);
+            return;
+        }
+        setItem(target, "ender".equals(container), slot, stack);
+    }
+
+    private static void appendEdit(StringBuilder text, ItemStack stack) {
+        if (stack == null || stack.getType().isAir()) {
+            text.append("edit none\n");
+            return;
+        }
+        text.append("edit ").append(stack.getType().getKey()).append(' ').append(stack.getAmount()).append('\n');
+        var serializer = net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand();
+        org.bukkit.inventory.meta.ItemMeta meta = stack.getItemMeta();
+        String display = "";
+        String lore = "";
+        if (meta != null && meta.displayName() != null) {
+            display = serializer.serialize(meta.displayName()).replace('\n', ' ');
+        }
+        if (display.isBlank()) {
+            String key = stack.getType().getKey().getKey();
+            display = key;
+        }
+        if (meta != null && meta.lore() != null) {
+            lore = meta.lore().stream().map(serializer::serialize).reduce((left, right) -> left + "|" + right).orElse("").replace('\n', ' ');
+        }
+        text.append("editname ").append(display).append('\n');
+        text.append("editlore ").append(lore).append('\n');
+        text.append("editsnbt\n");
+    }
+
+    private static String swap(org.bukkit.entity.Player admin, String target, String container, int slot, Hold hold, ItemStack dest) {
+        ItemStack previous = dest.clone();
+        put(admin, target, container, slot, hold.stack.clone());
+        HOLD.put(admin.getUniqueId(), new Hold(hold.target, hold.container, hold.slot, previous));
+        return "Предметы обменены.";
+    }
+
+    private static final java.util.Map<java.util.UUID, Hold> HOLD = new java.util.HashMap<>();
+    private static final java.util.Map<java.util.UUID, ItemStack> EDIT = new java.util.HashMap<>();
+
+    private record Hold(String target, String container, int slot, ItemStack stack) {
     }
 
     private static String offline(String name, Edit edit) {

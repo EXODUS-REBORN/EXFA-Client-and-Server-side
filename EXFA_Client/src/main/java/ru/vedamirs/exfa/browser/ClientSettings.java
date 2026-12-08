@@ -20,6 +20,7 @@ public final class ClientSettings {
     private static int fontSize = 11;
     private static int panelColor = 0xFF161820;
     private static int wheelColor = 0xFF161820;
+    private static int textColor = 0xFFF4F7FB;
     private static String font = "";
 
     static {
@@ -113,6 +114,7 @@ public final class ClientSettings {
         font = "";
         panelColor = 0xFF161820;
         wheelColor = 0xFF161820;
+        textColor = 0xFFF4F7FB;
         save();
     }
 
@@ -124,6 +126,10 @@ public final class ClientSettings {
         return wheelColor;
     }
 
+    public static int textColor() {
+        return textColor;
+    }
+
     public static void panelColor(int color, boolean persist) {
         panelColor = color;
         if (persist) {
@@ -133,6 +139,13 @@ public final class ClientSettings {
 
     public static void wheelColor(int color, boolean persist) {
         wheelColor = color;
+        if (persist) {
+            save();
+        }
+    }
+
+    public static void textColor(int color, boolean persist) {
+        textColor = color;
         if (persist) {
             save();
         }
@@ -169,6 +182,9 @@ public final class ClientSettings {
             }
             if (stored != null && stored.wheelColor != null) {
                 wheelColor = opaqueIfNeeded(stored.wheelColor);
+            }
+            if (stored != null && stored.textColor != null) {
+                textColor = opaqueIfNeeded(stored.textColor);
             }
             if (stored != null && stored.opacity != null) {
                 float factor = Math.max(0.0F, Math.min(1.0F, stored.opacity));
@@ -224,6 +240,7 @@ public final class ClientSettings {
             stored.font = font;
             stored.panelColor = panelColor;
             stored.wheelColor = wheelColor;
+            stored.textColor = textColor;
             Files.writeString(FILE, GSON.toJson(stored), StandardCharsets.UTF_8);
         } catch (IOException exception) {
             // The toggle still applies until the game closes.
@@ -243,5 +260,6 @@ public final class ClientSettings {
         String font;
         Integer panelColor;
         Integer wheelColor;
+        Integer textColor;
     }
 }

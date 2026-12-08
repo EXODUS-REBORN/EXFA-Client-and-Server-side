@@ -4,9 +4,7 @@ import java.util.Locale;
 import java.util.Set;
 
 public final class ExfaNames {
-    private static final Set<String> SHORT = Set.of(
-            "tp", "tphere", "back", "heal", "feed", "god", "fly", "speed", "vanish", "server", "gamemode",
-            "time", "weather");
+    private static final Set<String> SHORT = Set.of("gamemode", "time", "weather");
 
     private ExfaNames() {
     }

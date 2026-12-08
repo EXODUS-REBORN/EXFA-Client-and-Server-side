@@ -10,12 +10,21 @@ import net.minecraft.network.chat.Component;
 public final class VectorGraphics {
     private static final Pattern NUMBER = Pattern.compile("[-+]?(?:\\d*\\.\\d+|\\d+)(?:[eE][-+]?\\d+)?");
     private static final Pattern VIEW_BOX = Pattern.compile("viewbox\\s*=\\s*['\\\"]([^'\\\"]+)['\\\"]");
+    private static boolean blurred;
 
     private VectorGraphics() {
     }
 
     public static void drawBlur(GuiGraphics graphics) {
+        if (blurred) {
+            return;
+        }
         graphics.blurBeforeThisStratum();
+        blurred = true;
+    }
+
+    public static void resetBlur() {
+        blurred = false;
     }
 
     public static void drawRoundedRect(GuiGraphics graphics, float x, float y, float width, float height, float radius, int color) {
@@ -85,7 +94,7 @@ public final class VectorGraphics {
         graphics.pose().pushMatrix();
         graphics.pose().translate(x0, y0);
         graphics.pose().rotate((float) Math.atan2(dy, dx));
-        drawRoundedRect(graphics, 0.0F, -thickness * 0.5F, length, thickness, thickness * 0.5F, color);
+        drawRoundedRect(graphics, 0.0F, -thickness * 0.5F, length, thickness, 0.2F, color);
         graphics.pose().popMatrix();
     }
 
@@ -150,6 +159,33 @@ public final class VectorGraphics {
         return numbers;
     }
 
+    private static void strokeCircle(GuiGraphics graphics, float cx, float cy, float radius, int color) {
+        if (radius <= 0.4F) {
+            return;
+        }
+        int steps = 12;
+        float previousX = cx + radius;
+        float previousY = cy;
+        for (int step = 1; step <= steps; step++) {
+            double angle = Math.PI * 2.0D * step / steps;
+            float nextX = cx + (float) Math.cos(angle) * radius;
+            float nextY = cy + (float) Math.sin(angle) * radius;
+            drawLine(graphics, previousX, previousY, nextX, nextY, 0.85F, color);
+            previousX = nextX;
+            previousY = nextY;
+        }
+    }
+
+    private static void strokeRect(GuiGraphics graphics, float x, float y, float width, float height, int color) {
+        if (width <= 0.0F || height <= 0.0F) {
+            return;
+        }
+        drawLine(graphics, x, y, x + width, y, 0.85F, color);
+        drawLine(graphics, x + width, y, x + width, y + height, 0.85F, color);
+        drawLine(graphics, x + width, y + height, x, y + height, 0.85F, color);
+        drawLine(graphics, x, y + height, x, y, 0.85F, color);
+    }
+
     private static void drawShapes(
             GuiGraphics graphics,
             String source,
@@ -167,19 +203,18 @@ public final class VectorGraphics {
             float cx = attr(tag, "cx");
             float cy = attr(tag, "cy");
             float radius = attr(tag, "r");
-            drawCircle(graphics, mapX(cx, originX, scaleX, boxX), mapY(cy, originY, scaleY, boxY), radius * Math.min(scaleX, scaleY), color);
+            strokeCircle(graphics, mapX(cx, originX, scaleX, boxX), mapY(cy, originY, scaleY, boxY), radius * Math.min(scaleX, scaleY), color);
         }
         Matcher rects = Pattern.compile("<rect\\b([^>]*)/?>").matcher(source);
         while (rects.find()) {
             String tag = rects.group(1);
             float rx = attr(tag, "rx");
-            drawRoundedRect(
+            strokeRect(
                     graphics,
                     mapX(attr(tag, "x"), originX, scaleX, boxX),
                     mapY(attr(tag, "y"), originY, scaleY, boxY),
                     attr(tag, "width") * scaleX,
                     attr(tag, "height") * scaleY,
-                    rx * Math.min(scaleX, scaleY),
                     color
             );
         }
@@ -212,7 +247,7 @@ public final class VectorGraphics {
                 continue;
             }
             if (command == 'z') {
-                drawLine(graphics, mapX(penX, originX, scaleX, boxX), mapY(penY, originY, scaleY, boxY), mapX(startX, originX, scaleX, boxX), mapY(startY, originY, scaleY, boxY), 1.25F, color);
+                drawLine(graphics, mapX(penX, originX, scaleX, boxX), mapY(penY, originY, scaleY, boxY), mapX(startX, originX, scaleX, boxX), mapY(startY, originY, scaleY, boxY), 0.85F, color);
                 penX = startX;
                 penY = startY;
                 continue;
@@ -225,7 +260,7 @@ public final class VectorGraphics {
                 float nextX = values[cursor++];
                 float nextY = values[cursor++];
                 if (command == 'l') {
-                    drawLine(graphics, mapX(penX, originX, scaleX, boxX), mapY(penY, originY, scaleY, boxY), mapX(nextX, originX, scaleX, boxX), mapY(nextY, originY, scaleY, boxY), 1.25F, color);
+                    drawLine(graphics, mapX(penX, originX, scaleX, boxX), mapY(penY, originY, scaleY, boxY), mapX(nextX, originX, scaleX, boxX), mapY(nextY, originY, scaleY, boxY), 0.85F, color);
                 }
                 penX = nextX;
                 penY = nextY;
@@ -278,7 +313,7 @@ public final class VectorGraphics {
             float stay = 1.0F - t;
             float nextX = stay * stay * x0 + 2.0F * stay * t * cx + t * t * x1;
             float nextY = stay * stay * y0 + 2.0F * stay * t * cy + t * t * y1;
-            drawLine(graphics, mapX(previousX, originX, scaleX, boxX), mapY(previousY, originY, scaleY, boxY), mapX(nextX, originX, scaleX, boxX), mapY(nextY, originY, scaleY, boxY), 1.25F, color);
+            drawLine(graphics, mapX(previousX, originX, scaleX, boxX), mapY(previousY, originY, scaleY, boxY), mapX(nextX, originX, scaleX, boxX), mapY(nextY, originY, scaleY, boxY), 0.85F, color);
             previousX = nextX;
             previousY = nextY;
         }
@@ -309,7 +344,7 @@ public final class VectorGraphics {
             float stay = 1.0F - t;
             float nextX = stay * stay * stay * x0 + 3.0F * stay * stay * t * c0x + 3.0F * stay * t * t * c1x + t * t * t * x1;
             float nextY = stay * stay * stay * y0 + 3.0F * stay * stay * t * c0y + 3.0F * stay * t * t * c1y + t * t * t * y1;
-            drawLine(graphics, mapX(previousX, originX, scaleX, boxX), mapY(previousY, originY, scaleY, boxY), mapX(nextX, originX, scaleX, boxX), mapY(nextY, originY, scaleY, boxY), 1.25F, color);
+            drawLine(graphics, mapX(previousX, originX, scaleX, boxX), mapY(previousY, originY, scaleY, boxY), mapX(nextX, originX, scaleX, boxX), mapY(nextY, originY, scaleY, boxY), 0.85F, color);
             previousX = nextX;
             previousY = nextY;
         }

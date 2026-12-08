@@ -53,6 +53,7 @@ public final class PlayerListPayload implements CustomPacketPayload {
         for (ListedPlayers.Person person : payload.people) {
             buf.writeUtf(person.name());
             buf.writeBoolean(person.online());
+            buf.writeUtf(person.server() == null ? "" : person.server());
         }
         if (payload.includesWarps) {
             buf.writeInt(payload.warps.size());
@@ -75,7 +76,10 @@ public final class PlayerListPayload implements CustomPacketPayload {
             }
             List<ListedPlayers.Person> people = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
-                people.add(new ListedPlayers.Person(in.readUTF(), in.readBoolean()));
+                String name = in.readUTF();
+                boolean online = in.readBoolean();
+                String server = in.readUTF();
+                people.add(new ListedPlayers.Person(name, online, server));
             }
             if (in.available() < 4) {
                 return new PlayerListPayload(people, List.of(), false);
@@ -87,6 +91,9 @@ public final class PlayerListPayload implements CustomPacketPayload {
             List<String> warps = new ArrayList<>(warpCount);
             for (int i = 0; i < warpCount; i++) {
                 warps.add(in.readUTF());
+            }
+            if (in.available() > 0) {
+                ListedPlayers.here(in.readUTF());
             }
             return new PlayerListPayload(people, warps, true);
         } catch (IOException exception) {

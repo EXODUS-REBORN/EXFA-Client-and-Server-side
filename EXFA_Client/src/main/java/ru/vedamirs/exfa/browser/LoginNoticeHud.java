@@ -14,8 +14,8 @@ import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 public final class LoginNoticeHud {
-    public static final int CARD_WIDTH = 236;
-    public static final int CARD_HEIGHT = 96;
+    public static final int CARD_WIDTH = 280;
+    public static final int CARD_HEIGHT = 124;
 
     private static KeyMapping allowKey;
     private static KeyMapping punishKey;
@@ -84,16 +84,16 @@ public final class LoginNoticeHud {
         int x = Math.max(4, guiWidth - CARD_WIDTH - 6);
         for (int index = 0; index < shown; index++) {
             int y = bottom - CARD_HEIGHT - index * (CARD_HEIGHT + 6);
-            int buttonY = y + CARD_HEIGHT - 24;
+            int buttonY = y + CARD_HEIGHT - 28;
             int buttonX = x + 8;
             int gap = 4;
             int buttonWidth = (CARD_WIDTH - 16 - gap * 2) / 3;
             LoginNotice notice = notices.get(index);
-            targets.add(new ClickTarget(notice, LoginAction.ALLOW, buttonX, buttonY, buttonWidth, 16));
+            targets.add(new ClickTarget(notice, LoginAction.ALLOW, buttonX, buttonY, buttonWidth, 20));
             buttonX += buttonWidth + gap;
-            targets.add(new ClickTarget(notice, LoginAction.PUNISH, buttonX, buttonY, buttonWidth, 16));
+            targets.add(new ClickTarget(notice, LoginAction.PUNISH, buttonX, buttonY, buttonWidth, 20));
             buttonX += buttonWidth + gap;
-            targets.add(new ClickTarget(notice, LoginAction.REJECT, buttonX, buttonY, x + CARD_WIDTH - 8 - buttonX, 16));
+            targets.add(new ClickTarget(notice, LoginAction.REJECT, buttonX, buttonY, x + CARD_WIDTH - 8 - buttonX, 20));
         }
         return targets;
     }
@@ -108,20 +108,19 @@ public final class LoginNoticeHud {
             LoginNotice notice = notices.get(index);
             ClickTarget allow = targets.get(index * 3);
             int x = allow.x() - 8;
-            int y = allow.y() - (CARD_HEIGHT - 24);
-            graphics.fill(x, y, x + CARD_WIDTH, y + CARD_HEIGHT, 0xF0141822);
-            graphics.fill(x, y, x + CARD_WIDTH, y + 1, 0xFF2C3548);
-            graphics.fill(x, y, x + 2, y + CARD_HEIGHT, 0xFFD7DEEA);
-            graphics.drawString(font, "MINECRAFT", x + 10, y + 6, 0xFF8E98A8, false);
-            graphics.drawString(font, Component.translatable("notice.vedamirs_browser.title"), x + 10, y + 17, 0xFFF4F7FB, false);
-            String body = fit(font, Component.translatable("notice.vedamirs_browser.body", notice.playerLabel()).getString(), CARD_WIDTH - 20);
-            graphics.drawString(font, body, x + 10, y + 31, 0xFFD5DBE6, false);
-            graphics.drawString(font, fit(font, notice.ipLabel(), CARD_WIDTH - 20), x + 10, y + 43, 0xFF9AA6B8, false);
+            int y = allow.y() - (CARD_HEIGHT - 28);
+            ru.vedamirs.exfa.ui.Paint.surface(graphics, x, y, CARD_WIDTH, CARD_HEIGHT, 12, false, 0.96F);
+            ru.vedamirs.exfa.render.ExfaText.draw(graphics, "EXFA", x + 12, y + 8, 0xFFFF8AD4);
+            ru.vedamirs.exfa.render.ExfaText.draw(graphics, Component.translatable("notice.vedamirs_browser.title").getString(), x + 12, y + 8 + ru.vedamirs.exfa.render.ExfaText.lineHeight(), 0xFFF4F7FB);
+            String body = fit(font, Component.translatable("notice.vedamirs_browser.body", notice.playerLabel()).getString(), CARD_WIDTH - 24);
+            ru.vedamirs.exfa.render.ExfaText.draw(graphics, body, x + 12, y + 12 + ru.vedamirs.exfa.render.ExfaText.lineHeight() * 2, 0xFFD5DBE6);
+            ru.vedamirs.exfa.render.ExfaText.draw(graphics, fit(font, notice.ipLabel(), CARD_WIDTH - 24), x + 12, y + 14 + ru.vedamirs.exfa.render.ExfaText.lineHeight() * 3, 0xFF8E98A8);
+            int hintY = y + 16 + ru.vedamirs.exfa.render.ExfaText.lineHeight() * 4;
             if (index == 0 && !LoginNoticeMonitor.problem().isBlank()) {
-                graphics.drawString(font, fit(font, LoginNoticeMonitor.problem(), CARD_WIDTH - 20), x + 10, y + 55, 0xFFFFB4B4, false);
+                ru.vedamirs.exfa.render.ExfaText.draw(graphics, fit(font, LoginNoticeMonitor.problem(), CARD_WIDTH - 24), x + 12, hintY, 0xFFFFB4B4);
             } else if (index == 0) {
-                String hint = fit(font, Component.translatable("notice.vedamirs_browser.click", focusKey.getTranslatedKeyMessage()).getString(), CARD_WIDTH - 20);
-                graphics.drawString(font, hint, x + 10, y + 55, 0xFF6E7888, false);
+                String hint = fit(font, Component.translatable("notice.vedamirs_browser.click", focusKey.getTranslatedKeyMessage()).getString(), CARD_WIDTH - 24);
+                ru.vedamirs.exfa.render.ExfaText.draw(graphics, hint, x + 12, hintY, 0xFF8E98A8);
             }
             drawButton(graphics, font, allow, mouseX, mouseY);
             drawButton(graphics, font, targets.get(index * 3 + 1), mouseX, mouseY);
@@ -153,16 +152,12 @@ public final class LoginNoticeHud {
 
     private static void drawButton(GuiGraphics graphics, Font font, ClickTarget target, int mouseX, int mouseY) {
         boolean hover = target.contains(mouseX, mouseY);
-        int fill = switch (target.action()) {
-            case ALLOW -> hover ? 0xFFFFFFFF : 0xFFF3F5F8;
-            case PUNISH -> hover ? 0xFFA34848 : 0xFF8C3A3A;
-            case REJECT -> hover ? 0xFF2A3344 : 0xFF1C2330;
+        ru.vedamirs.exfa.ui.Paint.surface(graphics, target.x(), target.y(), target.width(), target.height(), 8, hover, 1.0F);
+        int text = switch (target.action()) {
+            case ALLOW -> 0xFFB6F3C6;
+            case PUNISH -> 0xFFFFB4B4;
+            case REJECT -> 0xFFF4F7FB;
         };
-        int text = target.action() == LoginAction.ALLOW ? 0xFF1A1E27 : 0xFFF7F8FB;
-        graphics.fill(target.x(), target.y(), target.x() + target.width(), target.y() + target.height(), fill);
-        if (target.action() == LoginAction.REJECT) {
-            graphics.fill(target.x(), target.y(), target.x() + target.width(), target.y() + 1, 0xFF3A4458);
-        }
         String label = Component.translatable(target.action().buttonKey()).getString();
         KeyMapping mapping = switch (target.action()) {
             case ALLOW -> allowKey;
@@ -171,7 +166,7 @@ public final class LoginNoticeHud {
         };
         String key = mapping.getTranslatedKeyMessage().getString();
         String shown = fit(font, label + " " + key, target.width() - 8);
-        graphics.drawString(font, shown, target.x() + (target.width() - font.width(shown)) / 2, target.y() + 4, text, false);
+        ru.vedamirs.exfa.render.ExfaText.draw(graphics, shown, target.x() + Math.max(4, (target.width() - ru.vedamirs.exfa.render.ExfaText.width(shown)) / 2), target.y() + (target.height() - ru.vedamirs.exfa.render.ExfaText.lineHeight()) / 2, text);
     }
 
     private static KeyMapping bind(LoginAction action) {

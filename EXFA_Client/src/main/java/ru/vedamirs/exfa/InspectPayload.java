@@ -33,7 +33,15 @@ public final class InspectPayload implements CustomPacketPayload {
         PayloadTypeRegistry.playS2C().register(TYPE, CODEC);
         PayloadTypeRegistry.playC2S().register(TYPE, CODEC);
         ClientPlayNetworking.registerGlobalReceiver(TYPE, (payload, context) ->
-                context.client().execute(() -> Inspection.accept(payload.body)));
+                context.client().execute(() -> {
+                    if (payload.body != null && payload.body.startsWith("list ")) {
+                        ListFeed.accept(payload.body);
+                    } else if (payload.body != null && payload.body.startsWith("feed ")) {
+                        StaffFeed.accept(payload.body);
+                    } else {
+                        Inspection.accept(payload.body);
+                    }
+                }));
     }
 
     public static void send(String view, String name) {

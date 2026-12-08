@@ -3,7 +3,6 @@ package ru.vedamirs.exfa.ui;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
-import ru.vedamirs.exfa.render.ExfaText;
 
 public final class SoftButton extends Button {
     private boolean selected;
@@ -27,15 +26,6 @@ public final class SoftButton extends Button {
         Paint.surface(graphics, this.getX(), this.getY(), this.getWidth(), this.getHeight(), 8, hot, 1.0F);
         String label = this.getMessage().getString();
         int color = this.active ? 0xFFF4F7FB : 0xFF8E98A8;
-        int textWidth = ExfaText.width(label);
-        int textX = this.getX() + (this.getWidth() - textWidth) / 2;
-        int textY = this.getY() + (this.getHeight() - ExfaText.lineHeight()) / 2;
-        if (this.getWidth() > 10 && this.getHeight() > 4) {
-            graphics.enableScissor(this.getX() + 3, this.getY(), this.getX() + this.getWidth() - 3, this.getY() + this.getHeight());
-            ExfaText.draw(graphics, label, textX, textY, color);
-            graphics.disableScissor();
-        } else {
-            ExfaText.draw(graphics, label, textX, textY, color);
-        }
+        ButtonIcons.drawLabeled(graphics, label, this.getX(), this.getY(), this.getWidth(), this.getHeight(), color);
     }
 }

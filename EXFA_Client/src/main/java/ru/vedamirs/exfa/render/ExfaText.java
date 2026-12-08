@@ -61,12 +61,32 @@ public final class ExfaText {
         return Math.round(minecraft().width(text) * minecraftScale());
     }
 
+    private static int tintUi(int color) {
+        int rgb = color & 0xFFFFFF;
+        int amount = switch (rgb) {
+            case 0xF4F7FB -> 0;
+            case 0xD5DBE6 -> 18;
+            case 0xB7C0CE -> 36;
+            case 0x8E98A8 -> 64;
+            default -> -1;
+        };
+        if (amount < 0) {
+            return color;
+        }
+        int mixed = Paint.darken(ClientSettings.textColor(), amount);
+        int alpha = (color >>> 24) & 0xFF;
+        if (alpha == 0) {
+            alpha = (ClientSettings.textColor() >>> 24) & 0xFF;
+        }
+        return (alpha << 24) | (mixed & 0x00FFFFFF);
+    }
+
     public static void draw(GuiGraphics graphics, String text, float x, float y, int color) {
         if (text == null || text.isEmpty()) {
             return;
         }
         ensureActive();
-        int tint = Paint.tone(color);
+        int tint = Paint.tone(tintUi(color));
         if (active != null) {
             active.draw(graphics, text, x, y, tint);
             return;

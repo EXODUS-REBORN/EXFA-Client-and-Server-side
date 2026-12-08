@@ -4,7 +4,9 @@ main: ru.vedamirs.exfa.ExfaPlugin
 api-version: "1.21"
 author: Vedamirs
 description: Admin commands for Paper. The client mod is optional.
-softdepend: [LuckPerms]
+softdepend: [LuckPerms, CoreProtect]
+libraries:
+  - org.xerial:sqlite-jdbc:3.47.2.0
 commands:
   exfa:
     description: EXFA help
@@ -107,9 +109,33 @@ commands:
     permission: exfa.warp
     usage: /exfa:warp <name|list|set|del>
   vital:
-    description: Edit health, food, armor, effects and item slots
+    description: Edit health, food, armor, effects, items and attributes
     permission: exfa.vital
-    usage: /exfa:vital health|food|armor|effect|slot
+    usage: /exfa:vital health|food|armor|effect|slot|drag|meta|attr
+  historychat:
+    description: Show stored player chat, 20 messages per page
+    permission: exfa.history
+    usage: /exfa:historychat <player> [page]
+  unwarn:
+    description: Remove one warning by id
+    permission: exfa.warn
+    usage: /exfa:unwarn <player> <id>
+  achat:
+    description: Admin chat for players with EXFA Client
+    permission: exfa.achat
+    usage: /exfa:achat <message>
+  core:
+    description: CoreProtect lookup and rollback
+    permission: exfa.core
+    usage: /exfa:core lookup|rollback <player> <seconds> [radius]
+  server:
+    description: Send players to another Velocity server
+    permission: exfa.server
+    usage: /exfa:server <nick1,nick2> <server>
+  at:
+    description: Run an EXFA command on another server
+    permission: exfa.vital
+    usage: /exfa:at <server> <command>
 permissions:
   exfa.*:
     description: All EXFA commands
@@ -140,6 +166,10 @@ permissions:
       exfa.stun: true
       exfa.warp: true
       exfa.vital: true
+      exfa.history: true
+      exfa.achat: true
+      exfa.core: true
+      exfa.server: true
   exfa.help:
     default: op
   exfa.tp:
@@ -189,4 +219,12 @@ permissions:
   exfa.stun:
     default: op
   exfa.vital:
+    default: op
+  exfa.history:
+    default: op
+  exfa.achat:
+    default: op
+  exfa.core:
+    default: op
+  exfa.server:
     default: op

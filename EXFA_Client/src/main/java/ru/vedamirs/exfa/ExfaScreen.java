@@ -31,12 +31,33 @@ public final class ExfaScreen extends Screen {
     private static final List<String> BAN_UNITS = List.of("мин", "час", "дни");
     private static final List<String> BAN_SUFFIX = List.of("m", "h", "d");
     private static final String[] SLIDERS = {"Яркость", "Размер"};
+    private static final String[] FORMAT_CODES = {
+            "&0", "&1", "&2", "&3", "&4", "&5", "&6", "&7", "&8", "&9",
+            "&a", "&b", "&c", "&d", "&e", "&f", "&l", "&o", "&n", "&m", "&k", "&r"
+    };
+    private static final String[] FORMAT_LABELS = {
+            "чёрный", "синий", "зелёный", "бирюза", "тёмно-красный", "фиолетовый", "золото", "серый",
+            "тёмно-серый", "голубой", "салатовый", "лазурь", "красный", "розовый", "жёлтый", "белый",
+            "жирный", "наклонный", "подчёркнутый", "зачёркнутый", "случайный", "сброс"
+    };
+    private static final int[] FORMAT_COLORS = {
+            0xFF555555, 0xFF0000AA, 0xFF00AA00, 0xFF00AAAA, 0xFFAA0000, 0xFFAA00AA, 0xFFFFAA00, 0xFFAAAAAA,
+            0xFF555555, 0xFF5555FF, 0xFF55FF55, 0xFF55FFFF, 0xFFFF5555, 0xFFFF55FF, 0xFFFFFF55, 0xFFFFFFFF,
+            0xFFF4F7FB, 0xFFF4F7FB, 0xFFF4F7FB, 0xFFF4F7FB, 0xFFF4F7FB, 0xFFF4F7FB
+    };
 
     private enum Page {
-        PLAYER, PUNISH, MASS, WORLD, SETTINGS
+        PLAYER, PUNISH, MASS, WORLD, SETTINGS, LOG, CORE, ADMIN
+    }
+
+    private enum ListKind {
+        NONE, WARP, WARN, EFFECT, PUNISH
     }
 
     private record Command(String label, Runnable action) {
+    }
+
+    private record SlotHit(String container, int slot) {
     }
 
     private enum Resize {
@@ -84,6 +105,20 @@ public final class ExfaScreen extends Screen {
     private boolean trackScroll;
     private int playerScroll;
     private boolean enderView;
+    private String itemServer = "";
+    private boolean selfEnder;
+    private int speedDrag = -1;
+    private String toast = "";
+    private int toastTicks;
+    private ListKind listKind = ListKind.NONE;
+    private int listEdit = -1;
+    private String listKey = "";
+    private String listEditA = "";
+    private String listEditB = "";
+    private EditBox listBox;
+    private EditBox listBoxB;
+    private int attrEdit = -1;
+    private int adminPage;
     private int refreshInspect;
     private int watch;
     private int barDrag = -1;
@@ -91,10 +126,32 @@ public final class ExfaScreen extends Screen {
     private Integer dragFood;
     private Integer dragArmor;
     private int shownRevision = -1;
+    private int editorSlot = -1;
+    private String editorContainer = "inv";
+    private String editorName = "";
+    private String editorLore = "";
+    private String editorSnbt = "";
+    private String attrKey = "";
+    private String attrValue = "";
+    private String adminChatText = "";
+    private String coreSeconds = "3600";
+    private String coreRadius = "0";
+    private int logPage;
+    private int chatPage;
+    private int logScroll;
+    private int attrScroll;
+    private boolean chatLog;
     private EditBox heartsNow;
     private EditBox heartsMax;
     private EditBox foodBox;
     private EditBox armorBox;
+    private EditBox itemName;
+    private EditBox itemLore;
+    private EditBox itemSnbt;
+    private EditBox attrBox;
+    private EditBox adminChat;
+    private EditBox coreTime;
+    private EditBox coreRadiusBox;
 
     private record ScrollPiece(net.minecraft.client.gui.components.AbstractWidget widget, int x, int y, int width, int height) {
     }
@@ -141,6 +198,14 @@ public final class ExfaScreen extends Screen {
         search.setValue(searchText);
         search.setResponder(value -> searchText = value);
         addRenderableWidget(search);
+        listBox = new EditBox(this.font, -1000, -1000, 140, 16, Component.literal("правка"));
+        listBox.setMaxLength(80);
+        listBox.setResponder(value -> listEditA = value);
+        addRenderableWidget(listBox);
+        listBoxB = new EditBox(this.font, -1000, -1000, 48, 16, Component.literal("уровень"));
+        listBoxB.setMaxLength(8);
+        listBoxB.setResponder(value -> listEditB = value);
+        addRenderableWidget(listBoxB);
         addPageTabs();
 
         int left = contentLeft();
@@ -151,8 +216,26 @@ public final class ExfaScreen extends Screen {
             case PLAYER -> {
                 trackScroll = true;
                 heartsMax = vitalBox(left + width - 52, vitalsY(), 46, "макс");
+                int editorW = Math.max(ClientSettings.fontSize(), width - 76);
+                itemName = vitalBox(left, fieldsTop(), editorW, "название, &a");
+                itemName.setMaxLength(128);
+                itemName.setValue(editorName);
+                itemName.setResponder(value -> editorName = value);
+                itemLore = vitalBox(left, fieldsTop() + rowH() + rowGap(), editorW, "lore через |");
+                itemLore.setMaxLength(256);
+                itemLore.setValue(editorLore);
+                itemLore.setResponder(value -> editorLore = value);
+                itemSnbt = vitalBox(left, fieldsTop() + 2 * (rowH() + rowGap()), editorW, "snbt");
+                itemSnbt.setMaxLength(512);
+                itemSnbt.setValue(editorSnbt);
+                itemSnbt.setResponder(value -> editorSnbt = value);
+                attrBox = new EditBox(this.font, -1000, -1000, 80, su(rowH()), Component.literal("значение"));
+                attrBox.setMaxLength(16);
+                attrBox.setValue(attrValue);
+                attrBox.setResponder(value -> attrValue = value);
+                addRenderableWidget(attrBox);
                 trackScroll = false;
-                Inspection.request(name(), enderView);
+                Inspection.request(name(), enderView, selfEnder, remoteServer());
             }
             case PUNISH -> {
                 trackScroll = true;
@@ -181,8 +264,37 @@ public final class ExfaScreen extends Screen {
             }
             case SETTINGS -> {
             }
+            case ADMIN -> {
+                int boxW = Math.max(ClientSettings.fontSize(), width - 96);
+                adminChat = new EditBox(this.font, ox(left), oy(panelHeight - pad() - rowH()), su(boxW), su(rowH()), Component.literal("админ"));
+                adminChat.setHint(Component.literal("Только эта вкладка"));
+                adminChat.setMaxLength(200);
+                adminChat.setValue(adminChatText);
+                adminChat.setResponder(value -> adminChatText = value);
+                addRenderableWidget(adminChat);
+                StaffFeed.requestAdmin(adminPage + 1);
+            }
+            case LOG -> {
+                if (chatLog) {
+                    StaffFeed.requestChat(name(), chatPage + 1);
+                } else {
+                    StaffFeed.requestLog(logPage + 1);
+                }
+            }
+            case CORE -> {
+                coreTime = new EditBox(this.font, ox(left), oy(y), su(90), su(rowH()), Component.literal("сек"));
+                coreTime.setHint(Component.literal("секунды"));
+                coreTime.setValue(coreSeconds);
+                coreTime.setResponder(value -> coreSeconds = value);
+                addRenderableWidget(coreTime);
+                coreRadiusBox = new EditBox(this.font, ox(left + 98), oy(y), su(70), su(rowH()), Component.literal("радиус"));
+                coreRadiusBox.setHint(Component.literal("радиус"));
+                coreRadiusBox.setValue(coreRadius);
+                coreRadiusBox.setResponder(value -> coreRadius = value);
+                addRenderableWidget(coreRadiusBox);
+            }
             case WORLD -> {
-                y = choiceRow(left, width, y, SERVERS.get(serverIndex), "На сервер", () -> changeServer(-1), () -> changeServer(1), () -> run("server " + SERVERS.get(serverIndex)));
+                y = choiceRow(left, width, y, SERVERS.get(serverIndex), "На сервер", () -> changeServer(-1), () -> changeServer(1), () -> run("server " + name() + " " + SERVERS.get(serverIndex)));
                 int arrow = box(20);
                 int space = gap(4);
                 beginRow(left);
@@ -197,8 +309,8 @@ public final class ExfaScreen extends Screen {
                 flowGap(fieldW + space);
                 flowButton(y, arrow, ">", () -> nudgeWarp(1));
                 y += rowH() + rowGap();
-                y = row(left, y, "На варп", () -> runWarp("warp "), "Создать варп", () -> runWarp("warp set "));
-                y = row(left, y, "Удалить варп", () -> runWarp("warp del "), "Список варпов", () -> run("warp list"));
+                y = row(left, y, "На варп", () -> run("warp to " + name() + " " + warpName.trim()), "Создать варп", () -> runWarp("warp set "));
+                y = row(left, y, "Удалить варп", () -> runWarp("warp del "), "Список варпов", this::openWarps);
                 y = row(left, y, "День", () -> run("time set day"), "Рассвет", () -> run("time set 23000"));
                 y = row(left, y, "Вечер", () -> run("time set 12000"), "Ночь", () -> run("time set night"));
                 y = row(left, y, "Ясно", () -> run("weather clear"), "Дождь", () -> run("weather rain"));
@@ -210,7 +322,6 @@ public final class ExfaScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         refreshPlayers();
-        VectorGraphics.drawBlur(graphics);
         Paint.surface(graphics, anchorX, anchorY, visualW(), visualH(), Math.max(4, su(16)), false, 1.0F);
         Paint.rounded(
                 graphics,
@@ -240,11 +351,22 @@ public final class ExfaScreen extends Screen {
             drawMass(graphics);
         } else if (page == Page.PLAYER) {
             drawPlayerBody(graphics);
+            if (!Inspection.holdId().isEmpty()) {
+                ItemIcons.draw(graphics, this.font, Inspection.holdId(), Math.max(1, Inspection.holdCount()), mouseX - 8, mouseY - 8);
+            }
         } else if (page == Page.PUNISH) {
             drawPunishBody(graphics);
+        } else if (page == Page.LOG) {
+            drawLog(graphics);
+        } else if (page == Page.ADMIN) {
+            drawAdmin(graphics);
+        } else if (page == Page.CORE) {
+            drawCore(graphics);
         }
         ExfaText.draw(graphics, "x", ox(panelWidth - 16), oy(6), 0xFFF4F7FB);
         drawGrip(graphics);
+        drawToast(graphics);
+        drawListWindow(graphics);
         updateCursor(mouseX, mouseY);
         if (palette.isOpen()) {
             palette.render(graphics, this.width, this.height);
@@ -266,6 +388,16 @@ public final class ExfaScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (attrBox != null && getFocused() == attrBox) {
+            if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
+                commitAttr();
+                return true;
+            }
+            return super.keyPressed(event);
+        }
+        if ((listBox != null && getFocused() == listBox) || (listBoxB != null && getFocused() == listBoxB)) {
+            return super.keyPressed(event);
+        }
         if (palette.isOpen() && event.key() == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
             closePalette();
             return true;
@@ -278,12 +410,16 @@ public final class ExfaScreen extends Screen {
             String typed = search.getValue().trim();
             if (!typed.isBlank()) {
                 selectedName = typed;
-                Inspection.request(selectedName, enderView);
+                Inspection.request(selectedName, enderView, selfEnder, remoteServer());
             }
             return true;
         }
         if (page == Page.PLAYER && event.key() == GLFW.GLFW_KEY_ENTER && statFocused()) {
             applyVitals();
+            return true;
+        }
+        if (page == Page.PLAYER && event.key() == GLFW.GLFW_KEY_ENTER && attrBox != null && attrBox.isFocused()) {
+            commitAttr();
             return true;
         }
         return super.keyPressed(event);
@@ -301,21 +437,39 @@ public final class ExfaScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        if (toastTicks > 0) {
+            toastTicks--;
+        }
         followKeys();
+        watch++;
+        if (page == Page.LOG && watch % 40 == 0) {
+            if (chatLog) {
+                StaffFeed.requestChat(name(), chatPage + 1);
+            } else {
+                StaffFeed.requestLog(logPage + 1);
+            }
+            return;
+        }
+        if (page == Page.ADMIN && watch % 40 == 0) {
+            StaffFeed.requestAdmin(adminPage + 1);
+            return;
+        }
         if (page != Page.PLAYER || name().isBlank()) {
             return;
         }
-        watch++;
         if (refreshInspect > 0) {
             refreshInspect--;
         }
         if (watch == 1 || watch % 40 == 0 || refreshInspect == 1) {
-            Inspection.request(name(), enderView);
+            Inspection.request(name(), enderView, selfEnder, remoteServer());
         }
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        if (listKind != ListKind.NONE && clickListWindow(event.x(), event.y())) {
+            return true;
+        }
         if (effectPicker.isOpen()) {
             int hit = effectPicker.mouseClicked(event.x(), event.y(), this.width, this.height);
             if (hit == 2) {
@@ -384,10 +538,16 @@ public final class ExfaScreen extends Screen {
         if (event.button() == 0 && clickList(event.x(), event.y())) {
             return true;
         }
+        if (page == Page.PLAYER && attrEdit >= 0 && attrBox != null && !attrBox.isMouseOver(event.x(), event.y())) {
+            commitAttr();
+        }
+        if (page == Page.PLAYER && clickPlayerBody(event.x(), event.y(), event.button(), doubled)) {
+            return true;
+        }
         if (event.button() == 0 && clickColumn(event.x(), event.y())) {
             return true;
         }
-        if (event.button() == 0 && clickPlayerBody(event.x(), event.y())) {
+        if (event.button() == 0 && (page == Page.LOG || page == Page.ADMIN || page == Page.CORE) && clickFeed(event.x(), event.y())) {
             return true;
         }
         return super.mouseClicked(event, doubled);
@@ -408,6 +568,10 @@ public final class ExfaScreen extends Screen {
         }
         if (barDrag >= 0) {
             moveBar(event.x());
+            return true;
+        }
+        if (speedDrag >= 0) {
+            moveSpeed(event.x());
             return true;
         }
         if (!dragging) {
@@ -442,6 +606,11 @@ public final class ExfaScreen extends Screen {
             applyVitals();
             return true;
         }
+        if (speedDrag >= 0) {
+            applySpeed();
+            speedDrag = -1;
+            return true;
+        }
         if (dragging) {
             dragging = false;
             ClientSettings.placePanel(anchorX, anchorY, panelWidth, panelHeight);
@@ -471,8 +640,12 @@ public final class ExfaScreen extends Screen {
             listScroll = Math.max(0, Math.min(maxListScroll(), listScroll - (int) Math.signum(scrollY)));
             return true;
         }
-        if ((page == Page.PLAYER || page == Page.PUNISH) && overPlayerPage(mouseX, mouseY)) {
-            playerScroll = Math.max(0, Math.min(maxPlayerScroll(), playerScroll - (int) Math.signum(scrollY) * Math.max(rowH(), 16)));
+        if ((page == Page.PLAYER || page == Page.PUNISH || page == Page.LOG || page == Page.ADMIN || page == Page.CORE) && overPlayerPage(mouseX, mouseY)) {
+            if (page == Page.LOG || page == Page.ADMIN || page == Page.CORE) {
+                logScroll = Math.max(0, logScroll - (int) Math.signum(scrollY) * Math.max(rowH(), 16));
+            } else {
+                playerScroll = Math.max(0, Math.min(maxPlayerScroll(), playerScroll - (int) Math.signum(scrollY) * Math.max(rowH(), 16)));
+            }
             return true;
         }
         if (page == Page.SETTINGS) {
@@ -655,7 +828,7 @@ public final class ExfaScreen extends Screen {
 
     private void addPageTabs() {
         int gap = gap(4);
-        int width = Math.max(ClientSettings.fontSize(), (contentWidth() - gap * 4) / 5);
+        int width = Math.max(ClientSettings.fontSize(), (contentWidth() - gap * 6) / 7);
         int x = contentLeft();
         int y = tabY();
         addRenderableWidget(pageTab(x, y, width, Page.PLAYER, "Игрок"));
@@ -664,7 +837,11 @@ public final class ExfaScreen extends Screen {
         x += width + gap;
         addRenderableWidget(pageTab(x, y, width, Page.WORLD, "Мир"));
         x += width + gap;
-        addRenderableWidget(pageTab(x, y, width, Page.MASS, "Массово"));
+        addRenderableWidget(pageTab(x, y, width, Page.LOG, "Логи"));
+        x += width + gap;
+        addRenderableWidget(pageTab(x, y, width, Page.ADMIN, "Админ"));
+        x += width + gap;
+        addRenderableWidget(pageTab(x, y, width, Page.CORE, "Core"));
         x += width + gap;
         addRenderableWidget(pageTab(x, y, Math.max(ClientSettings.fontSize(), contentLeft() + contentWidth() - x), Page.SETTINGS, "Настройки"));
     }
@@ -672,6 +849,9 @@ public final class ExfaScreen extends Screen {
     private SoftButton pageTab(int x, int y, int width, Page next, String label) {
         return button(x, y, width, label, () -> {
             page = next;
+            if (next == Page.CORE) {
+                StaffFeed.accept("feed co\nНажмите поиск");
+            }
             if (next != Page.SETTINGS) {
                 fontOpen = false;
             }
@@ -713,7 +893,7 @@ public final class ExfaScreen extends Screen {
 
     private void drawChip(GuiGraphics graphics, int x, int y, int width, int height, String label, boolean selected) {
         Paint.surface(graphics, x, y, width, height, 8, selected, 1.0F);
-        ExfaText.draw(graphics, label, x + (width - ExfaText.width(label)) / 2, y + (height - ExfaText.lineHeight()) / 2, 0xFFF4F7FB);
+        ru.vedamirs.exfa.ui.ButtonIcons.drawLabeled(graphics, label, x, y, width, height, 0xFFF4F7FB);
     }
 
     private void drawList(GuiGraphics graphics) {
@@ -738,7 +918,9 @@ public final class ExfaScreen extends Screen {
             Paint.surface(graphics, x, y + 1, width, Math.max(1, row - 2), 8, current || marked, 1.0F);
             int face = Math.min(Math.max(8, row - 8), 20);
             drawHead(graphics, person.name(), x + 4, y + (row - face) / 2, face);
-            String badge = person.online() ? "онлайн" : "оффлайн";
+            String badge = person.server() == null || person.server().isBlank()
+                    ? (person.online() ? "онлайн" : "оффлайн")
+                    : person.server().split(",")[0];
             int badgeWidth = ExfaText.width(badge) + 12;
             int textX = x + face + 10;
             int textRight = x + width - badgeWidth - 10;
@@ -792,10 +974,7 @@ public final class ExfaScreen extends Screen {
             int x = ox(contentLeft() + column * (width + gap(6)));
             int y = py(designY + row * step);
             Paint.surface(graphics, x, y, su(width), su(rowH()), 8, false, 1.0F);
-            String label = commands.get(index).label();
-            graphics.enableScissor(x + 3, y, x + su(width) - 3, y + su(rowH()));
-            ExfaText.draw(graphics, label, x + (su(width) - ExfaText.width(label)) / 2, y + (su(rowH()) - ExfaText.lineHeight()) / 2, 0xFFF4F7FB);
-            graphics.disableScissor();
+            ru.vedamirs.exfa.ui.ButtonIcons.drawLabeled(graphics, commands.get(index).label(), x, y, su(width), su(rowH()), 0xFFF4F7FB);
         }
         if (rows < 0) {
             return;
@@ -921,14 +1100,16 @@ public final class ExfaScreen extends Screen {
                 new Command("Мут", () -> run(mute())),
                 new Command("Снять мут", () -> run("unmute " + name())),
                 new Command("Варн", () -> run("warn " + name() + " " + extra())),
-                new Command("История", () -> run("warns " + name())),
+                new Command("История", this::openWarns),
+                new Command("Снять варн", () -> run("unwarn " + name() + " " + extra())),
                 new Command("Временный бан", () -> run(tempban())),
                 new Command("Снять бан", () -> run("unban " + name())),
                 new Command("Бан", () -> run(permanentBan())),
                 new Command("Стан", () -> run("stun " + name())),
                 new Command("Кик", () -> run(kick())),
                 new Command("Слежка", () -> run("spectate " + name())),
-                new Command("Чат", () -> run("spy"))
+                new Command("Чат", () -> run("spy")),
+                new Command("Баны", this::openPunish)
         );
     }
 
@@ -986,12 +1167,15 @@ public final class ExfaScreen extends Screen {
             return true;
         }
         ListedPlayers.Person person = people.get(index);
-        if (page == Page.MASS && person.online() && !selected.remove(person.name())) {
-            selected.add(person.name());
-        }
         selectedName = person.name();
+        if (person.server() != null && !person.server().isBlank()) {
+            itemServer = person.server().split(",")[0].trim();
+        }
         playerScroll = 0;
-        Inspection.request(selectedName, enderView);
+        Inspection.request(selectedName, enderView, selfEnder, remoteServer());
+        if (page == Page.LOG && chatLog) {
+            StaffFeed.requestChat(selectedName, chatPage + 1);
+        }
         return true;
     }
 
@@ -1063,6 +1247,18 @@ public final class ExfaScreen extends Screen {
             piece.widget().setWidth(Math.max(1, su(piece.width())));
             piece.widget().setHeight(Math.max(1, su(piece.height())));
         }
+        if (attrBox != null) {
+            if (attrEdit >= 0 && attrEdit < Inspection.attributes().size()) {
+                int y = attrTop() + rowH() + gap(4) + attrEdit * (rowH() + 2) - playerScroll;
+                boolean visible = y >= viewTop && y + rowH() <= viewBottom;
+                attrBox.setX(ox(contentLeft() + 146));
+                attrBox.setY(visible ? oy(y) : -1000);
+                attrBox.setWidth(Math.max(40, su(contentWidth() - 146 - ExfaText.width("Сброс") - 28)));
+                attrBox.setHeight(su(rowH()));
+            } else {
+                attrBox.setY(-1000);
+            }
+        }
     }
 
     private void pullVitals() {
@@ -1075,8 +1271,24 @@ public final class ExfaScreen extends Screen {
             dragFood = null;
             dragArmor = null;
         }
+        if (speedDrag < 0) {
+            walkSpeed = Inspection.walk();
+            flySpeed = Inspection.fly();
+        }
         if (heartsMax != null && !heartsMax.isFocused()) {
             heartsMax.setValue(Inspection.numberText(Inspection.maxHearts()));
+        }
+        if (itemName != null && !itemName.isFocused()) {
+            itemName.setValue(Inspection.editName());
+            editorName = Inspection.editName();
+        }
+        if (itemLore != null && !itemLore.isFocused()) {
+            itemLore.setValue(Inspection.editLore());
+            editorLore = Inspection.editLore();
+        }
+        if (itemSnbt != null && !itemSnbt.isFocused()) {
+            itemSnbt.setValue(Inspection.editSnbt());
+            editorSnbt = Inspection.editSnbt();
         }
     }
 
@@ -1105,9 +1317,9 @@ public final class ExfaScreen extends Screen {
         double max = parseDouble(heartsMax == null ? "" : heartsMax.getValue(), Inspection.maxHearts());
         int food = dragFood != null ? dragFood : Inspection.food();
         int armor = dragArmor != null ? dragArmor : Inspection.armor();
-        ExfaClient.command(minecraft, "vital health " + name() + " " + Inspection.numberText(hearts) + " " + Inspection.numberText(max));
-        ExfaClient.command(minecraft, "vital food " + name() + " " + Math.max(0, Math.min(20, food)));
-        ExfaClient.command(minecraft, "vital armor " + name() + " " + Math.max(0, armor));
+        send("vital health " + name() + " " + Inspection.numberText(hearts) + " " + Inspection.numberText(max));
+        send("vital food " + name() + " " + Math.max(0, Math.min(20, food)));
+        send("vital armor " + name() + " " + Math.max(0, armor));
         refreshInspect = 8;
     }
 
@@ -1121,7 +1333,7 @@ public final class ExfaScreen extends Screen {
 
     private void showItems(boolean ender) {
         enderView = ender;
-        Inspection.request(name(), enderView);
+        Inspection.request(name(), enderView, selfEnder, remoteServer());
     }
 
     private void giveEffect() {
@@ -1130,9 +1342,9 @@ public final class ExfaScreen extends Screen {
         }
         String id = effectPicker.selectedId();
         if (effectPicker.infinite()) {
-            ExfaClient.command(minecraft, "vital effect infinite " + name() + " " + id + " " + effectPicker.levelValue());
+            send("vital effect infinite " + name() + " " + id + " " + effectPicker.levelValue());
         } else {
-            ExfaClient.command(minecraft, "vital effect give " + name() + " " + id + " " + effectPicker.secondsValue() + " " + effectPicker.levelValue());
+            send("vital effect give " + name() + " " + id + " " + effectPicker.secondsValue() + " " + effectPicker.levelValue());
         }
         refreshInspect = 8;
     }
@@ -1163,16 +1375,44 @@ public final class ExfaScreen extends Screen {
     }
 
     private int inventoryTop() {
-        return vitalsY() + 3 * (rowH() + rowGap()) + gap(8);
+        int step = rowH() + rowGap();
+        int rows = (actionCommands().size() + 1) / 2;
+        return actionButtonsTop() + rows * step + gap(10);
     }
 
     private int slotSize() {
-        return 18;
+        int pitch = Math.max(14, Math.min(20, (Math.max(80, contentWidth()) - 24) / 20));
+        return pitch - 2;
+    }
+
+    private int pitch() {
+        return slotSize() + 2;
+    }
+
+    private int gridHeight() {
+        boolean tall = !enderView || !selfEnder;
+        return tall ? Math.max(5 * pitch(), 4 * pitch() + 6) : 3 * pitch();
+    }
+
+    private int modeRow() {
+        return inventoryTop() + rowH() + gap(4);
+    }
+
+    private int editorTop() {
+        return modeRow() + rowH() + gap(4) + gridHeight() + gap(8);
+    }
+
+    private int fieldsTop() {
+        return editorTop() + slotSize() + gap(6);
     }
 
     private int inventoryBlock() {
-        int slot = slotSize() + 2;
-        return rowH() + gap(4) + (enderView ? 3 : 5) * slot;
+        return fieldsTop() + 3 * (rowH() + rowGap()) + rowH() + gap(8) - inventoryTop();
+    }
+
+    private int attrTop() {
+        int rows = Math.max(1, Inspection.name().equalsIgnoreCase(name()) ? Inspection.effects().size() : 1);
+        return effectsTop() + rowH() + gap(4) + rows * (rowH() + 2) + gap(12);
     }
 
     private int effectsTop() {
@@ -1185,9 +1425,8 @@ public final class ExfaScreen extends Screen {
     }
 
     private int playerBottom() {
-        int step = rowH() + rowGap();
-        int actionRows = (actionCommands().size() + 1) / 2;
-        return actionButtonsTop() + actionRows * step + gap(12);
+        int count = Math.max(1, Inspection.name().equalsIgnoreCase(name()) ? Inspection.attributes().size() : 1);
+        return attrTop() + rowH() + gap(4) + count * (rowH() + 2) + gap(8);
     }
 
     private int punishBottom() {
@@ -1202,12 +1441,11 @@ public final class ExfaScreen extends Screen {
     }
 
     private int actionsTop() {
-        int rows = Math.max(1, Inspection.name().equalsIgnoreCase(name()) ? Inspection.effects().size() : 1);
-        return effectsTop() + rowH() + gap(4) + rows * (rowH() + 2) + gap(14);
+        return vitalsY() + 3 * (rowH() + rowGap()) + gap(6);
     }
 
     private int punishButtonsTop() {
-        return contentTop() + 2 * (rowH() + rowGap()) + gap(8);
+        return contentTop() + 2 * (rowH() + rowGap()) + ExfaText.lineHeight() + gap(14);
     }
 
     private void drawPlayerBody(GuiGraphics graphics) {
@@ -1215,9 +1453,10 @@ public final class ExfaScreen extends Screen {
         int viewBottom = oy(panelHeight - pad());
         graphics.enableScissor(ox(contentLeft()), viewTop, ox(contentLeft() + contentWidth()), viewBottom);
         drawBars(graphics);
+        drawActions(graphics);
         drawInventory(graphics);
         drawEffects(graphics);
-        drawActions(graphics);
+        drawAttributes(graphics);
         graphics.disableScissor();
     }
 
@@ -1259,9 +1498,41 @@ public final class ExfaScreen extends Screen {
         ExfaText.draw(graphics, "Действия", x, py(actionsTop()), 0xFFB7C0CE);
         int step = rowH() + rowGap();
         int speedY = actionsTop() + ExfaText.lineHeight() + gap(4);
-        drawSpeedRow(graphics, speedY, "Ходьба " + walkSpeed);
-        drawSpeedRow(graphics, speedY + step, "Полёт " + flySpeed);
+        drawSpeedSlider(graphics, speedY, "Ходьба", walkSpeed);
+        drawSpeedSlider(graphics, speedY + step, "Полёт", flySpeed);
         drawCommandGrid(graphics, actionButtonsTop(), actionCommands(), 2);
+    }
+
+    private void drawSpeedSlider(GuiGraphics graphics, int designY, String label, int value) {
+        int y = py(designY);
+        int x = ox(contentLeft());
+        int shown = Math.max(1, Math.min(10, value));
+        ExfaText.draw(graphics, label, x, y + 2, 0xFFB7C0CE);
+        String text = Integer.toString(shown);
+        ExfaText.draw(graphics, text, x + su(contentWidth()) - ExfaText.width(text), y + 2, 0xFFF4F7FB);
+        float cover = ((ClientSettings.panelColor() >>> 24) & 0xFF) / 255.0F;
+        Paint.slider(graphics, x + 72, y + Math.max(2, (su(rowH()) - 6) / 2), Math.max(40, su(contentWidth()) - 100), (shown - 1) / 9.0F, cover);
+    }
+
+    private void moveSpeed(double mouseX) {
+        float amount = (float) ((mouseX - (ox(contentLeft()) + 72)) / Math.max(1, su(contentWidth()) - 100));
+        int value = 1 + Math.round(Math.max(0.0F, Math.min(1.0F, amount)) * 9.0F);
+        if (speedDrag == 0) {
+            walkSpeed = value;
+        } else if (speedDrag == 1) {
+            flySpeed = value;
+        }
+    }
+
+    private void applySpeed() {
+        int value = speedDrag == 0 ? walkSpeed : flySpeed;
+        if (speedDrag == 0) {
+            send("speed " + name() + " " + value);
+            toast("Ходьба " + value);
+        } else {
+            send("speed fly " + name() + " " + value);
+            toast("Полёт " + value);
+        }
     }
 
     private void drawSpeedRow(GuiGraphics graphics, int designY, String label) {
@@ -1276,44 +1547,133 @@ public final class ExfaScreen extends Screen {
     }
 
     private void drawInventory(GuiGraphics graphics) {
-        int y = py(inventoryTop());
+        int serversY = py(inventoryTop());
+        int cursor = ox(contentLeft());
+        String active = activeServer();
+        for (String server : ListedPlayers.servers()) {
+            int width = Math.max(52, ExfaText.width(server) + 16);
+            drawChip(graphics, cursor, serversY, width, su(rowH()), server, server.equalsIgnoreCase(active));
+            cursor += width + 4;
+        }
+        int y = py(modeRow());
+        int leftSpan = sideWidth(enderView);
+        int leftChip = Math.max(36, (leftSpan - 4) / 2);
         int invX = ox(contentLeft());
-        int enderX = invX + 120;
-        drawChip(graphics, invX, y, 110, su(rowH()), "Инвентарь", !enderView);
-        drawChip(graphics, enderX, y, 110, su(rowH()), "Эндер", enderView);
+        drawChip(graphics, invX, y, leftChip, su(rowH()), "Инвентарь", !enderView);
+        drawChip(graphics, invX + leftChip + 4, y, leftChip, su(rowH()), "Эндер", enderView);
+        int rightSpan = sideWidth(selfEnder);
+        int rightChip = Math.max(36, (rightSpan - 4) / 2);
+        int selfX = ox(selfOrigin());
+        drawChip(graphics, selfX, y, rightChip, su(rowH()), "Инвентарь", !selfEnder);
+        drawChip(graphics, selfX + rightChip + 4, y, rightChip, su(rowH()), "Эндер", selfEnder);
         int top = y + su(rowH()) + su(gap(4));
-        int slot = slotSize();
-        if (enderView) {
+        drawContainer(graphics, ox(contentLeft()), top, false);
+        drawContainer(graphics, selfX, top, true);
+        drawEditor(graphics);
+    }
+
+    private void drawContainer(GuiGraphics graphics, int origin, int top, boolean self) {
+        boolean ender = self ? selfEnder : enderView;
+        String container = self ? (selfEnder ? "selfender" : "self") : (enderView ? "ender" : "inv");
+        if (ender) {
             for (int row = 0; row < 3; row++) {
                 for (int column = 0; column < 9; column++) {
-                    drawSlot(graphics, invX + column * (slot + 2), top + row * (slot + 2), row * 9 + column);
+                    drawSlot(graphics, origin + column * pitch(), top + row * pitch(), container, row * 9 + column);
                 }
             }
             return;
         }
         int[] armor = {39, 38, 37, 36, 40};
         for (int i = 0; i < armor.length; i++) {
-            drawSlot(graphics, invX, top + i * (slot + 2), armor[i]);
+            drawSlot(graphics, origin, top + i * pitch(), container, armor[i]);
         }
-        int grid = invX + slot + 10;
+        int grid = origin + pitch() + 8;
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
-                drawSlot(graphics, grid + column * (slot + 2), top + row * (slot + 2), 9 + row * 9 + column);
+                drawSlot(graphics, grid + column * pitch(), top + row * pitch(), container, 9 + row * 9 + column);
             }
         }
-        int hotbar = top + 3 * (slot + 2) + 6;
+        int hotbar = top + 3 * pitch() + 6;
         for (int column = 0; column < 9; column++) {
-            drawSlot(graphics, grid + column * (slot + 2), hotbar, column);
+            drawSlot(graphics, grid + column * pitch(), hotbar, container, column);
         }
     }
 
-    private void drawSlot(GuiGraphics graphics, int x, int y, int slot) {
-        int size = slotSize();
-        Paint.rounded(graphics, x, y, size, size, 4, Paint.shade(Paint.darken(ClientSettings.panelColor(), 18), 1.0F), Paint.shade(Paint.darken(ClientSettings.panelColor(), 28), 1.0F));
-        if (!Inspection.name().equalsIgnoreCase(name())) {
+    private void drawEditor(GuiGraphics graphics) {
+        int cell = py(editorTop());
+        drawSlot(graphics, ox(contentLeft()), cell, "edit", 0);
+        ExfaText.draw(graphics, "Редактор", ox(contentLeft()) + slotSize() + 8, cell + 2, 0xFFB7C0CE);
+        int x = ox(contentLeft() + contentWidth() - 68);
+        int width = 64;
+        drawChip(graphics, x, py(fieldsTop()), width, su(rowH()), "Имя", false);
+        drawChip(graphics, x, py(fieldsTop() + rowH() + rowGap()), width, su(rowH()), "Lore", false);
+        drawChip(graphics, x, py(fieldsTop() + 2 * (rowH() + rowGap())), width, su(rowH()), "NBT", false);
+        int codesY = py(fieldsTop() + 3 * (rowH() + rowGap()));
+        int cursor = ox(contentLeft());
+        for (int i = 0; i < FORMAT_CODES.length; i++) {
+            String label = FORMAT_LABELS[i];
+            int chip = Math.max(28, ExfaText.width(label) + 10);
+            if (cursor + chip > ox(contentLeft() + contentWidth() - 4)) {
+                break;
+            }
+            Paint.surface(graphics, cursor, codesY, chip, su(rowH()), 8, false, 1.0F);
+            ExfaText.draw(graphics, label, cursor + 5, codesY + (su(rowH()) - ExfaText.lineHeight()) / 2, FORMAT_COLORS[i]);
+            cursor += chip + 2;
+        }
+    }
+
+    private void drawAttributes(GuiGraphics graphics) {
+        int x = ox(contentLeft());
+        int y = py(attrTop());
+        ExfaText.draw(graphics, "Атрибуты", x, y + 2, 0xFFB7C0CE);
+        if (!Inspection.name().equalsIgnoreCase(name()) || Inspection.attributes().isEmpty()) {
+            ExfaText.draw(graphics, "Список придёт, когда игрок в сети", x + 90, y + 2, 0xFF8E98A8);
             return;
         }
-        Inspection.Stack stack = Inspection.item(slot);
+        int rowY = py(attrTop() + rowH() + gap(4));
+        int resetW = ExfaText.width("Сброс") + 16;
+        for (int i = 0; i < Inspection.attributes().size(); i++) {
+            Inspection.Attr attr = Inspection.attributes().get(i);
+            String value = Inspection.numberText(attr.base());
+            ExfaText.draw(graphics, shortAttr(attr.key()), x, rowY + 2, attrEdit == i ? 0xFFFF8AD4 : 0xFFF4F7FB);
+            if (attrEdit != i) {
+                ExfaText.draw(graphics, value, x + 150, rowY + 2, 0xFFF4F7FB);
+            }
+            drawChip(graphics, ox(contentLeft() + contentWidth()) - resetW, rowY, resetW, su(rowH()), "Сброс", false);
+            rowY += rowH() + 2;
+        }
+    }
+
+    private static String shortAttr(String key) {
+        int colon = key.lastIndexOf(':');
+        return colon >= 0 ? key.substring(colon + 1) : key;
+    }
+
+    private int sideWidth(boolean ender) {
+        return ender ? 9 * pitch() : pitch() + 8 + 9 * pitch();
+    }
+
+    private int selfOrigin() {
+        return contentLeft() + (enderView ? 9 * pitch() : pitch() + 8 + 9 * pitch()) + gap(8);
+    }
+
+    private void drawSlot(GuiGraphics graphics, int x, int y, String container, int slot) {
+        int size = slotSize();
+        boolean marked = slot == editorSlot && container.equals(editorContainer);
+        int top = marked ? 0x66FF8AD4 : Paint.darken(ClientSettings.panelColor(), 18);
+        int bottom = marked ? 0x44FF8AD4 : Paint.darken(ClientSettings.panelColor(), 28);
+        Paint.rounded(graphics, x, y, size, size, 4, Paint.shade(top, 1.0F), Paint.shade(bottom, 1.0F));
+        if ("edit".equals(container)) {
+            if (!Inspection.editId().isEmpty()) {
+                ItemIcons.draw(graphics, this.font, Inspection.editId(), Math.max(1, Inspection.editCount()), x + 1, y + 1);
+            }
+            return;
+        }
+        boolean ready = container.startsWith("self") || Inspection.name().equalsIgnoreCase(name());
+        if (!ready) {
+            return;
+        }
+        Inspection.Stack stack = container.startsWith("self") ? Inspection.self(slot) : Inspection.item(slot);
         if (stack != null) {
             ItemIcons.draw(graphics, this.font, stack.id(), stack.count(), x + 1, y + 1);
         }
@@ -1343,21 +1703,8 @@ public final class ExfaScreen extends Screen {
         if (speeds) {
             int speedY = actionsTop() + ExfaText.lineHeight() + gap(4);
             if (design >= speedY && design < speedY + 2 * step) {
-                int which = (design - speedY) / step;
-                int local = (int) Math.round(mouseX) - ox(contentLeft());
-                if (local >= 0 && local <= 28) {
-                    if (which == 0) {
-                        changeWalk(-1);
-                    } else {
-                        changeFly(-1);
-                    }
-                } else if (local >= 34 && local <= 62) {
-                    if (which == 0) {
-                        changeWalk(1);
-                    } else {
-                        changeFly(1);
-                    }
-                }
+                speedDrag = (design - speedY) / step;
+                moveSpeed(mouseX);
                 return true;
             }
         }
@@ -1444,34 +1791,59 @@ public final class ExfaScreen extends Screen {
         return dragArmor != null ? dragArmor : Inspection.armor();
     }
 
-    private boolean clickPlayerBody(double mouseX, double mouseY) {
+    private boolean clickPlayerBody(double mouseX, double mouseY, int button, boolean doubled) {
         if (page != Page.PLAYER || !inPlayerView(mouseY) || name().isBlank()) {
             return false;
         }
         int design = designY(mouseY);
-        if (design >= inventoryTop() && design <= inventoryTop() + rowH()) {
+        if (button == 0 && clickServer(mouseX, design)) {
+            return true;
+        }
+        if (button == 0 && design >= modeRow() && design <= modeRow() + rowH()) {
+            int leftSpan = sideWidth(enderView);
+            int leftChip = Math.max(36, (leftSpan - 4) / 2);
             int localX = (int) mouseX - ox(contentLeft());
-            if (localX >= 0 && localX <= 110) {
+            if (localX >= 0 && localX <= leftChip) {
                 showItems(false);
                 return true;
             }
-            if (localX >= 120 && localX <= 230) {
+            if (localX >= leftChip + 4 && localX <= leftSpan) {
                 showItems(true);
                 return true;
             }
+            int rightSpan = sideWidth(selfEnder);
+            int rightChip = Math.max(36, (rightSpan - 4) / 2);
+            int self = ox(selfOrigin());
+            if (mouseX >= self && mouseX <= self + rightChip) {
+                selfEnder = false;
+                Inspection.request(name(), enderView, selfEnder, remoteServer());
+                return true;
+            }
+            if (mouseX >= self + rightChip + 4 && mouseX <= self + rightSpan) {
+                selfEnder = true;
+                Inspection.request(name(), enderView, selfEnder, remoteServer());
+                return true;
+            }
         }
-        int slot = slotAt(mouseX, mouseY);
-        if (slot >= 0) {
-            boolean holding = minecraft != null && minecraft.player != null && !minecraft.player.getMainHandItem().isEmpty();
-            String view = enderView ? "ender" : "inv";
-            ExfaClient.command(minecraft, "vital slot " + (holding ? "put " : "take ") + name() + " " + view + " " + slot);
-            refreshInspect = 8;
+        SlotHit hit = slotAt(mouseX, mouseY);
+        if (hit != null) {
+            moveStack(hit, button);
+            return true;
+        }
+        if (button == 0 && clickEditor(mouseX, design)) {
+            return true;
+        }
+        if (clickAttribute(mouseX, design, button, doubled)) {
             return true;
         }
         if (design >= effectsTop() && design <= effectsTop() + rowH()) {
             int localX = (int) mouseX - ox(contentLeft());
             if (localX >= 90 && localX <= 118) {
                 openEffects();
+                return true;
+            }
+            if (localX >= 0 && localX < 90) {
+                openEffectsList();
                 return true;
             }
         }
@@ -1482,7 +1854,7 @@ public final class ExfaScreen extends Screen {
             if (index >= 0 && index < Inspection.effects().size()) {
                 int removeX = ox(contentLeft() + contentWidth()) - ExfaText.width("снять") - 8;
                 if (mouseX >= removeX) {
-                    ExfaClient.command(minecraft, "vital effect clear " + name() + " " + Inspection.effects().get(index).id());
+                    send("vital effect clear " + name() + " " + Inspection.effects().get(index).id());
                     refreshInspect = 8;
                     return true;
                 }
@@ -1491,36 +1863,192 @@ public final class ExfaScreen extends Screen {
         return false;
     }
 
-    private int slotAt(double mouseX, double mouseY) {
-        int top = py(inventoryTop() + rowH() + gap(4));
-        int slot = slotSize();
-        int left = ox(contentLeft());
-        if (enderView) {
-            return gridSlot(mouseX, mouseY, left, top, 9, 3, 0);
+    private void moveStack(SlotHit hit, int button) {
+        boolean cursor = !Inspection.holdId().isEmpty();
+        String other = hit.container.startsWith("self") ? (enderView ? "ender" : "inv") : (selfEnder ? "selfender" : "self");
+        String command;
+        if (button == 0 && shiftDown()) {
+            command = "vital drag shift " + name() + " " + hit.container + " " + hit.slot + " " + other;
+        } else if (button == 1 && !cursor) {
+            editorSlot = hit.slot;
+            editorContainer = hit.container;
+            return;
+        } else if (!cursor) {
+            command = "vital drag pick " + name() + " " + hit.container + " " + hit.slot;
+        } else if (button == 1) {
+            command = "vital drag place " + name() + " " + hit.container + " " + hit.slot + " one";
+        } else {
+            command = "vital drag place " + name() + " " + hit.container + " " + hit.slot;
+        }
+        send(command);
+        refreshInspect = 8;
+    }
+
+    private boolean shiftDown() {
+        if (minecraft == null) {
+            return false;
+        }
+        long window = minecraft.getWindow().handle();
+        return GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
+                || GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
+    }
+
+    private boolean clickEditor(double mouseX, int design) {
+        int top = fieldsTop();
+        int bottom = top + 3 * (rowH() + rowGap()) + rowH();
+        if (design < top || design > bottom) {
+            return false;
+        }
+        int buttonX = contentLeft() + contentWidth() - 68;
+        int local = (int) mouseX;
+        if (local >= ox(buttonX) && local <= ox(buttonX + 64)) {
+            if (Inspection.editId().isEmpty()) {
+                toast("Сначала положите предмет в клетку редактора");
+                return true;
+            }
+            if (design <= top + rowH()) {
+                sendMeta("name", editorName);
+                return true;
+            }
+            int loreY = top + rowH() + rowGap();
+            if (design >= loreY && design <= loreY + rowH()) {
+                sendMeta("lore", editorLore);
+                return true;
+            }
+            int nbtY = top + 2 * (rowH() + rowGap());
+            if (design >= nbtY && design <= nbtY + rowH()) {
+                sendMeta("snbt", editorSnbt);
+                return true;
+            }
+        }
+        int codesY = top + 3 * (rowH() + rowGap());
+        if (design < codesY || design > codesY + rowH()) {
+            return false;
+        }
+        int cursor = contentLeft();
+        for (int i = 0; i < FORMAT_CODES.length; i++) {
+            int chip = Math.max(28, ExfaText.width(FORMAT_LABELS[i]) + 10);
+            if (cursor + chip > contentLeft() + contentWidth() - 4) {
+                break;
+            }
+            if (local >= ox(cursor) && local <= ox(cursor + chip)) {
+                appendCode(FORMAT_CODES[i]);
+                return true;
+            }
+            cursor += chip + 2;
+        }
+        return false;
+    }
+
+    private void appendCode(String code) {
+        EditBox box = itemLore != null && itemLore.isFocused() ? itemLore : itemName;
+        if (box == null) {
+            return;
+        }
+        box.setValue(box.getValue() + code);
+        box.setFocused(true);
+    }
+
+    private void sendMeta(String mode, String value) {
+        String text = value == null || value.isBlank() ? "~" : value;
+        send("vital meta " + name() + " edit 0 " + mode + " " + text);
+        refreshInspect = 8;
+    }
+
+    private boolean clickAttribute(double mouseX, int design, int button, boolean doubled) {
+        if (!Inspection.name().equalsIgnoreCase(name()) || Inspection.attributes().isEmpty()) {
+            return false;
+        }
+        int listTop = attrTop() + rowH() + gap(4);
+        int index = (design - listTop) / (rowH() + 2);
+        if (index < 0 || index >= Inspection.attributes().size()) {
+            return false;
+        }
+        if (design > listTop + index * (rowH() + 2) + rowH()) {
+            return false;
+        }
+        Inspection.Attr attr = Inspection.attributes().get(index);
+        int resetW = ExfaText.width("Сброс") + 16;
+        if (mouseX >= ox(contentLeft() + contentWidth()) - resetW) {
+            send("vital attr " + name() + " " + attr.key() + " reset");
+            attrEdit = -1;
+            refreshInspect = 8;
+            return true;
+        }
+        if (button == 0) {
+            attrEdit = index;
+            attrKey = attr.key();
+            attrValue = Inspection.numberText(attr.base());
+        if (attrBox != null) {
+            int rowY = py(attrTop() + rowH() + gap(4) + index * (rowH() + 2));
+            attrBox.setX(ox(contentLeft() + 146));
+            attrBox.setY(rowY);
+            attrBox.setWidth(Math.max(40, su(contentWidth() - 146 - resetW - 12)));
+            attrBox.setHeight(su(rowH()));
+            attrBox.setValue(attrValue);
+            setFocused(attrBox);
+            attrBox.setFocused(true);
+        }
+            return true;
+        }
+        return false;
+    }
+
+    private void commitAttr() {
+        if (attrEdit < 0 || attrKey.isBlank()) {
+            attrEdit = -1;
+            return;
+        }
+        send("vital attr " + name() + " " + attrKey + " " + (attrValue.isBlank() ? "0" : attrValue));
+        attrEdit = -1;
+        if (attrBox != null) {
+            attrBox.setFocused(false);
+            attrBox.setY(-1000);
+        }
+        refreshInspect = 8;
+    }
+
+    private SlotHit slotAt(double mouseX, double mouseY) {
+        if (inside(mouseX, mouseY, ox(contentLeft()), py(editorTop()), slotSize(), slotSize())) {
+            return new SlotHit("edit", 0);
+        }
+        int top = py(modeRow() + rowH() + gap(4));
+        SlotHit left = hitContainer(mouseX, mouseY, ox(contentLeft()), top, false);
+        if (left != null) {
+            return left;
+        }
+        return hitContainer(mouseX, mouseY, ox(selfOrigin()), top, true);
+    }
+
+    private SlotHit hitContainer(double mouseX, double mouseY, int origin, int top, boolean self) {
+        boolean ender = self ? selfEnder : enderView;
+        String container = self ? (selfEnder ? "selfender" : "self") : (enderView ? "ender" : "inv");
+        if (ender) {
+            int slot = gridSlot(mouseX, mouseY, origin, top, 9, 3, 0);
+            return slot < 0 ? null : new SlotHit(container, slot);
         }
         int[] armor = {39, 38, 37, 36, 40};
         for (int i = 0; i < armor.length; i++) {
-            int x = left;
-            int y = top + i * (slot + 2);
-            if (inside(mouseX, mouseY, x, y, slot, slot)) {
-                return armor[i];
+            if (inside(mouseX, mouseY, origin, top + i * pitch(), slotSize(), slotSize())) {
+                return new SlotHit(container, armor[i]);
             }
         }
-        int grid = left + slot + 10;
+        int grid = origin + pitch() + 8;
         int main = gridSlot(mouseX, mouseY, grid, top, 9, 3, 9);
         if (main >= 0) {
-            return main;
+            return new SlotHit(container, main);
         }
-        int hotbar = top + 3 * (slot + 2) + 6;
-        return gridSlot(mouseX, mouseY, grid, hotbar, 9, 1, 0);
+        int hotbar = top + 3 * pitch() + 6;
+        int bar = gridSlot(mouseX, mouseY, grid, hotbar, 9, 1, 0);
+        return bar < 0 ? null : new SlotHit(container, bar);
     }
 
     private int gridSlot(double mouseX, double mouseY, int originX, int originY, int columns, int rows, int first) {
         int slot = slotSize();
         for (int row = 0; row < rows; row++) {
             for (int column = 0; column < columns; column++) {
-                int x = originX + column * (slot + 2);
-                int y = originY + row * (slot + 2);
+                int x = originX + column * pitch();
+                int y = originY + row * pitch();
                 if (inside(mouseX, mouseY, x, y, slot, slot)) {
                     return first + row * columns + column;
                 }
@@ -1562,7 +2090,55 @@ public final class ExfaScreen extends Screen {
         if (head.equals("invsee") || head.equals("endersee") || head.equals("spectate")) {
             minecraft.setScreen(null);
         }
+        send(trimmed);
+    }
+
+    private void send(String line) {
+        if (minecraft == null) {
+            return;
+        }
+        String trimmed = line.trim();
+        String head = trimmed.contains(" ") ? trimmed.substring(0, trimmed.indexOf(' ')) : trimmed;
+        boolean stay = head.equals("achat") || head.equals("time") || head.equals("weather") || head.equals("gamemode")
+                || head.equals("at") || head.equals("server") || trimmed.startsWith("warp set") || trimmed.startsWith("warp del") || trimmed.startsWith("warp list");
+        String note = toastFor(trimmed);
+        if (!note.isBlank()) {
+            toast(note + (name().isBlank() ? "" : " · " + name()));
+        }
+        if (!stay && !remoteServer().isBlank()) {
+            trimmed = "at " + remoteServer() + " " + trimmed;
+        }
         ExfaClient.command(minecraft, trimmed);
+    }
+
+    private String activeServer() {
+        return itemServer.isBlank() ? ListedPlayers.here() : itemServer;
+    }
+
+    private String remoteServer() {
+        String active = activeServer();
+        if (active.isBlank() || active.equalsIgnoreCase(ListedPlayers.here())) {
+            return "";
+        }
+        return active;
+    }
+
+    private boolean clickServer(double mouseX, int design) {
+        if (design < inventoryTop() || design > inventoryTop() + rowH()) {
+            return false;
+        }
+        int cursor = contentLeft();
+        int local = (int) mouseX - ox(contentLeft());
+        for (String server : ListedPlayers.servers()) {
+            int width = Math.max(52, ExfaText.width(server) + 16);
+            if (local >= cursor - contentLeft() && local <= cursor - contentLeft() + width) {
+                itemServer = server;
+                Inspection.request(name(), enderView, selfEnder, remoteServer());
+                return true;
+            }
+            cursor += width + 4;
+        }
+        return false;
     }
 
     private void runWarp(String prefix) {
@@ -1905,6 +2481,7 @@ public final class ExfaScreen extends Screen {
         int half = width / 2 - gap(4);
         drawSettingsButton(graphics, left, sy(colorButtonsY()), half, "Цвет панели");
         drawSettingsButton(graphics, left + width / 2 + gap(4), sy(colorButtonsY()), half, "Цвет колеса");
+        drawSettingsButton(graphics, left, sy(textColorY()), width, "Цвет текста");
         drawSettingsButton(graphics, left, sy(resetButtonY()), width, "Сбросить");
         graphics.disableScissor();
         if (fontOpen) {
@@ -1914,7 +2491,7 @@ public final class ExfaScreen extends Screen {
 
     private void drawSettingsButton(GuiGraphics graphics, int x, int y, int width, String label) {
         Paint.surface(graphics, x, y, Math.max(1, width), su(rowH()), 8, false, 1.0F);
-        ExfaText.draw(graphics, label, x + (width - ExfaText.width(label)) / 2, y + (su(rowH()) - ExfaText.lineHeight()) / 2, 0xFFF4F7FB);
+        ru.vedamirs.exfa.ui.ButtonIcons.drawLabeled(graphics, label, x, y, Math.max(1, width), su(rowH()), 0xFFF4F7FB);
     }
 
     private void drawFontList(GuiGraphics graphics, int x, int y, int width) {
@@ -2023,6 +2600,10 @@ public final class ExfaScreen extends Screen {
             openPalette(ColorPalette.Target.WHEEL);
             return true;
         }
+        if (hitSettings(mouseX, mouseY, textColorY(), contentWidth(), rowH())) {
+            openPalette(ColorPalette.Target.TEXT);
+            return true;
+        }
         if (hitSettings(mouseX, mouseY, resetButtonY(), contentWidth(), rowH())) {
             resetSettings();
             return true;
@@ -2066,8 +2647,12 @@ public final class ExfaScreen extends Screen {
         return fontSelectorY() + rowH() + gap(10);
     }
 
-    private int resetButtonY() {
+    private int textColorY() {
         return colorButtonsY() + rowH() + gap(8);
+    }
+
+    private int resetButtonY() {
+        return textColorY() + rowH() + gap(8);
     }
 
     private void openPalette(ColorPalette.Target target) {
@@ -2089,6 +2674,210 @@ public final class ExfaScreen extends Screen {
     private void resetSettings() {
         ClientSettings.resetAppearance();
         rebuildWidgets();
+    }
+
+    private void drawLog(GuiGraphics graphics) {
+        int x = ox(contentLeft());
+        int y = oy(contentTop());
+        int width = su(contentWidth());
+        drawChip(graphics, x, y, 120, su(rowH()), "Действия", !chatLog);
+        drawChip(graphics, x + 128, y, 140, su(rowH()), "Чат игрока", chatLog);
+        drawChip(graphics, x + width - 64, y, 28, su(rowH()), "<", false);
+        drawChip(graphics, x + width - 30, y, 28, su(rowH()), ">", false);
+        String caption = chatLog ? "Чат " + name() : "Кто, над кем, действие";
+        ExfaText.draw(graphics, caption, x, y + su(rowH()) + 6, 0xFFB7C0CE);
+        if (!StaffFeed.pageLabel().isBlank()) {
+            ExfaText.draw(graphics, StaffFeed.pageLabel(), x + width - ExfaText.width(StaffFeed.pageLabel()), y + su(rowH()) + 6, 0xFF8E98A8);
+        }
+        int top = y + su(rowH()) + ExfaText.lineHeight() + 12;
+        int bottom = oy(panelHeight - pad());
+        graphics.enableScissor(x, top, x + width, Math.max(top + 1, bottom));
+        int row = chatLog ? ExfaText.lineHeight() + 3 : ExfaText.lineHeight() * 2 + 14;
+        List<String> lines = StaffFeed.lines();
+        int maxScroll = Math.max(0, lines.size() * row - Math.max(1, bottom - top));
+        logScroll = Math.min(logScroll, maxScroll);
+        for (int i = 0; i < lines.size(); i++) {
+            int lineY = top + i * row - logScroll;
+            if (lineY + row < top || lineY > bottom) {
+                continue;
+            }
+            if (chatLog) {
+                ExfaText.draw(graphics, lines.get(i), x, lineY, 0xFFF4F7FB);
+            } else {
+                drawActionCard(graphics, x, lineY, width, lines.get(i));
+            }
+        }
+        if (lines.isEmpty()) {
+            String empty = chatLog
+                    ? "Сообщений пока нет. Они пишутся, когда игрок пишет в чат."
+                    : "Записей нет";
+            ExfaText.draw(graphics, empty, x, top, 0xFF8E98A8);
+        }
+        graphics.disableScissor();
+    }
+
+    private void drawAdmin(GuiGraphics graphics) {
+        int x = ox(contentLeft());
+        int y = oy(contentTop());
+        int width = su(contentWidth());
+        ExfaText.draw(graphics, "Админ-чат. В общий чат не попадает.", x, y, 0xFFB7C0CE);
+        drawChip(graphics, x + width - 64, y, 28, su(rowH()), "<", false);
+        drawChip(graphics, x + width - 30, y, 28, su(rowH()), ">", false);
+        if (!StaffFeed.pageLabel().isBlank()) {
+            ExfaText.draw(graphics, StaffFeed.pageLabel(), x, y + su(rowH()) + 4, 0xFF8E98A8);
+        }
+        int top = y + su(rowH()) + ExfaText.lineHeight() + 10;
+        int bottom = oy(panelHeight - pad() - rowH() - gap(6));
+        graphics.enableScissor(x, top, x + width, Math.max(top + 1, bottom));
+        int row = ExfaText.lineHeight() * 3 + 18;
+        List<String> lines = StaffFeed.lines();
+        int maxScroll = Math.max(0, lines.size() * row - Math.max(1, bottom - top));
+        logScroll = Math.min(logScroll, maxScroll);
+        for (int i = 0; i < lines.size(); i++) {
+            int lineY = top + i * row - logScroll;
+            if (lineY + row < top || lineY > bottom) {
+                continue;
+            }
+            drawAdminCard(graphics, x, lineY, width - 4, lines.get(i));
+        }
+        if (lines.isEmpty()) {
+            ExfaText.draw(graphics, "Сообщений пока нет", x, top, 0xFF8E98A8);
+        }
+        graphics.disableScissor();
+        drawChip(graphics, x + width - 88, oy(panelHeight - pad() - rowH()), 84, su(rowH()), "Отправить", false);
+    }
+
+    private void drawCore(GuiGraphics graphics) {
+        int x = ox(contentLeft());
+        int y = oy(contentTop());
+        ExfaText.draw(graphics, "CoreProtect: игрок слева, время и радиус", x + 180, y + 4, 0xFFB7C0CE);
+        int buttons = y + su(rowH()) + su(gap(8));
+        drawChip(graphics, x, buttons, 110, su(rowH()), "Поиск", false);
+        drawChip(graphics, x + 118, buttons, 110, su(rowH()), "Откат", false);
+        int top = buttons + su(rowH()) + 8;
+        int bottom = oy(panelHeight - pad());
+        int width = su(contentWidth());
+        graphics.enableScissor(x, top, x + width, Math.max(top + 1, bottom));
+        int row = ExfaText.lineHeight() + 3;
+        List<String> lines = StaffFeed.lines();
+        int maxScroll = Math.max(0, lines.size() * row - Math.max(1, bottom - top));
+        logScroll = Math.min(logScroll, maxScroll);
+        for (int i = 0; i < lines.size(); i++) {
+            int lineY = top + i * row - logScroll;
+            if (lineY + row < top || lineY > bottom) {
+                continue;
+            }
+            ExfaText.draw(graphics, lines.get(i), x, lineY, 0xFFF4F7FB);
+        }
+        if (lines.isEmpty()) {
+            ExfaText.draw(graphics, "Нажмите поиск или откат. Если плагина нет, появится сообщение.", x, top, 0xFF8E98A8);
+        }
+        graphics.disableScissor();
+    }
+
+    private boolean clickFeed(double mouseX, double mouseY) {
+        if (!overPlayerPage(mouseX, mouseY)) {
+            return false;
+        }
+        int x = ox(contentLeft());
+        int y = oy(contentTop());
+        int width = su(contentWidth());
+        if (page == Page.LOG) {
+            if (mouseY >= y && mouseY <= y + su(rowH())) {
+                if (mouseX >= x && mouseX <= x + 120) {
+                    chatLog = false;
+                    logScroll = 0;
+                    StaffFeed.requestLog(logPage + 1);
+                    return true;
+                }
+                if (mouseX >= x + 128 && mouseX <= x + 268) {
+                    chatLog = true;
+                    logScroll = 0;
+                    StaffFeed.requestChat(name(), chatPage + 1);
+                    return true;
+                }
+                if (mouseX >= x + width - 64 && mouseX <= x + width - 36) {
+                    turnFeed(-1);
+                    return true;
+                }
+                if (mouseX >= x + width - 30 && mouseX <= x + width) {
+                    turnFeed(1);
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (page == Page.ADMIN) {
+            if (mouseY >= y && mouseY <= y + su(rowH())) {
+                if (mouseX >= x + width - 64 && mouseX <= x + width - 36) {
+                    adminPage = Math.max(0, adminPage - 1);
+                    StaffFeed.requestAdmin(adminPage + 1);
+                    return true;
+                }
+                if (mouseX >= x + width - 30 && mouseX <= x + width) {
+                    adminPage++;
+                    StaffFeed.requestAdmin(adminPage + 1);
+                    return true;
+                }
+            }
+            int sendY = oy(panelHeight - pad() - rowH());
+            if (mouseY >= sendY && mouseY <= sendY + su(rowH()) && mouseX >= x + width - 88 && mouseX <= x + width - 4) {
+                if (!adminChatText.isBlank()) {
+                    ExfaClient.command(minecraft, "achat " + adminChatText);
+                    adminChatText = "";
+                    if (adminChat != null) {
+                        adminChat.setValue("");
+                    }
+                    StaffFeed.requestAdmin(1);
+                }
+                return true;
+            }
+            return false;
+        }
+        if (page != Page.CORE) {
+            return false;
+        }
+        int buttons = y + su(rowH()) + su(gap(8));
+        if (mouseY < buttons || mouseY > buttons + su(rowH())) {
+            return false;
+        }
+        if (mouseX >= x && mouseX <= x + 110) {
+            askCore(false);
+            return true;
+        }
+        if (mouseX >= x + 118 && mouseX <= x + 228) {
+            askCore(true);
+            return true;
+        }
+        return false;
+    }
+
+    private void turnFeed(int delta) {
+        if (chatLog) {
+            chatPage = Math.max(0, chatPage + delta);
+            StaffFeed.requestChat(name(), chatPage + 1);
+        } else {
+            logPage = Math.max(0, logPage + delta);
+            StaffFeed.requestLog(logPage + 1);
+        }
+        logScroll = 0;
+    }
+
+    private void askCore(boolean rollback) {
+        int seconds = 3600;
+        int radius = 0;
+        try {
+            if (!coreSeconds.isBlank()) {
+                seconds = Integer.parseInt(coreSeconds.trim());
+            }
+            if (!coreRadius.isBlank()) {
+                radius = Integer.parseInt(coreRadius.trim());
+            }
+        } catch (NumberFormatException exception) {
+            return;
+        }
+        logScroll = 0;
+        StaffFeed.requestCore(rollback, name(), seconds, radius);
     }
 
     private Resize hitResize(double x, double y) {
@@ -2224,5 +3013,367 @@ public final class ExfaScreen extends Screen {
             cursorNesw = GLFW.glfwCreateStandardCursor(GLFW.GLFW_RESIZE_NESW_CURSOR);
         }
         return cursorNesw;
+    }
+
+    private String toastWho = "";
+
+    private void toast(String text) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        String me = minecraft != null && minecraft.player != null ? minecraft.player.getGameProfile().name() : "";
+        toast = me.isBlank() ? "EXFA" : me;
+        toastWho = text;
+        toastTicks = 200;
+    }
+
+    private void drawToast(GuiGraphics graphics) {
+        if (toastTicks <= 0 || toast.isBlank()) {
+            return;
+        }
+        int width = 280;
+        int height = 78;
+        int x = this.width - width - 10;
+        int y = this.height - height - 10;
+        Paint.surface(graphics, x, y, width, height, 12, false, 0.96F);
+        ExfaText.draw(graphics, "EXFA", x + 12, y + 8, 0xFFFF8AD4);
+        ExfaText.draw(graphics, toast, x + 12, y + 8 + ExfaText.lineHeight(), 0xFFF4F7FB);
+        ExfaText.draw(graphics, toastWho, x + 12, y + 10 + ExfaText.lineHeight() * 2, 0xFFD5DBE6);
+    }
+
+    private String toastFor(String line) {
+        String head = line.contains(" ") ? line.substring(0, line.indexOf(' ')) : line;
+        return switch (head) {
+            case "heal" -> "Вылечил";
+            case "feed" -> "Накормил";
+            case "god" -> "Переключил бессмертие";
+            case "fly" -> "Переключил полёт";
+            case "vanish" -> "Скрыл";
+            case "stun" -> "Заморозил";
+            case "kick" -> "Кикнул";
+            case "mute" -> "Заглушил";
+            case "warn" -> "Выдал предупреждение";
+            case "ban" -> "Забанил";
+            case "unban" -> "Снял бан";
+            case "server" -> "Отправил на сервер";
+            case "tp" -> "Телепортировал";
+            case "tphere" -> "Телепортировал к себе";
+            case "speed" -> "Изменил скорость";
+            case "vital" -> "Изменил игрока";
+            case "warp" -> "Варп";
+            default -> "";
+        };
+    }
+
+    private void drawActionCard(GuiGraphics graphics, int x, int y, int width, String raw) {
+        String[] parts = raw.split(" \\| ");
+        String when = parts.length > 0 ? shortTime(parts[0]) : "";
+        String actor = parts.length > 1 ? parts[1] : "";
+        String target = parts.length > 2 ? parts[2] : "";
+        String action = parts.length > 3 ? parts[3] : raw;
+        if (!name().isBlank() && !target.equalsIgnoreCase(name()) && !action.toLowerCase(java.util.Locale.ROOT).contains(name().toLowerCase(java.util.Locale.ROOT))) {
+            return;
+        }
+        Paint.surface(graphics, x, y, Math.max(20, width - 4), ExfaText.lineHeight() * 2 + 8, 8, false, 1.0F);
+        ExfaText.draw(graphics, actor + " · " + actionTitle(action), x + 8, y + 4, 0xFFF4F7FB);
+        ExfaText.draw(graphics, (target.isBlank() ? "" : target + "  ") + when, x + 8, y + 6 + ExfaText.lineHeight(), 0xFFB7C0CE);
+    }
+
+    private void drawAdminCard(GuiGraphics graphics, int x, int y, int width, String raw) {
+        String[] parts = raw.split(" \\| ", 2);
+        String when = parts.length > 0 ? shortTime(parts[0]) : "";
+        String rest = parts.length > 1 ? parts[1] : raw;
+        String nick = rest;
+        String role = "";
+        int roleStart = rest.indexOf(" (");
+        int roleEnd = rest.indexOf("):");
+        if (roleStart > 0 && roleEnd > roleStart) {
+            nick = rest.substring(0, roleStart);
+            role = rest.substring(roleStart + 2, roleEnd);
+        }
+        Paint.surface(graphics, x, y, width, ExfaText.lineHeight() * 3 + 12, 8, false, 1.0F);
+        ExfaText.draw(graphics, when, x + 8, y + 4, 0xFFB7C0CE);
+        ExfaText.draw(graphics, nick + (role.isBlank() ? "" : " · " + role), x + 8, y + 4 + ExfaText.lineHeight(), 0xFFF4F7FB);
+        String message = "";
+        int colon = rest.indexOf("):");
+        if (colon >= 0 && colon + 2 < rest.length()) {
+            message = rest.substring(colon + 2).trim();
+        }
+        if (!message.isBlank()) {
+            ExfaText.draw(graphics, message, x + 8, y + 6 + ExfaText.lineHeight() * 2, 0xFFD5DBE6);
+        }
+    }
+
+    private static String shortTime(String instant) {
+        int t = instant.indexOf('T');
+        if (t < 0 || instant.length() < t + 6) {
+            return instant;
+        }
+        String day = instant.substring(0, Math.min(10, t));
+        return day + " " + instant.substring(t + 1, Math.min(instant.length(), t + 6));
+    }
+
+    private static String actionTitle(String action) {
+        String text = action.toLowerCase(java.util.Locale.ROOT);
+        if (text.startsWith("heal")) return "Вылечил";
+        if (text.startsWith("feed")) return "Накормил";
+        if (text.startsWith("god")) return "Переключил бессмертие";
+        if (text.startsWith("fly")) return "Переключил полёт";
+        if (text.startsWith("vanish")) return "Скрыл";
+        if (text.startsWith("stun")) return "Заморозил";
+        if (text.startsWith("kick")) return "Кикнул";
+        if (text.startsWith("unmute")) return "Снял мут";
+        if (text.startsWith("mute")) return "Заглушил";
+        if (text.startsWith("unwarn")) return "Удалил предупреждение";
+        if (text.startsWith("warn")) return "Выдал предупреждение";
+        if (text.startsWith("tempban")) return "Временно забанил";
+        if (text.startsWith("unban")) return "Снял бан";
+        if (text.startsWith("ban")) return "Забанил";
+        if (text.startsWith("tphere")) return "Телепортировал к себе";
+        if (text.startsWith("tp")) return "Телепортировал";
+        if (text.startsWith("spectate")) return "Начал слежку";
+        if (text.startsWith("give")) return "Выдал предмет";
+        if (text.startsWith("server")) return "Отправил на сервер";
+        if (text.startsWith("warp")) return "Отправил на варп";
+        if (text.startsWith("speed")) return "Изменил скорость";
+        if (text.startsWith("vital health")) return "Изменил сердца";
+        if (text.startsWith("vital food")) return "Изменил голод";
+        if (text.startsWith("vital armor")) return "Изменил броню";
+        if (text.startsWith("vital effect")) return "Изменил эффект";
+        if (text.startsWith("vital attr")) return "Изменил атрибут";
+        if (text.startsWith("vital drag")) return "Перенёс предмет";
+        if (text.startsWith("vital meta")) return "Изменил предмет";
+        return "Действие";
+    }
+
+    private void openWarps() {
+        listKind = ListKind.WARP;
+        listEdit = -1;
+        hideListBoxes();
+    }
+
+    private void openWarns() {
+        listKind = ListKind.WARN;
+        listEdit = -1;
+        hideListBoxes();
+        InspectPayload.send("warns", name());
+    }
+
+    private void openEffectsList() {
+        listKind = ListKind.EFFECT;
+        listEdit = -1;
+        hideListBoxes();
+    }
+
+    private void openPunish() {
+        listKind = ListKind.PUNISH;
+        listEdit = -1;
+        hideListBoxes();
+        InspectPayload.send("punish", name());
+    }
+
+    private void hideListBoxes() {
+        if (listBox != null) {
+            listBox.setY(-1000);
+            listBox.setFocused(false);
+        }
+        if (listBoxB != null) {
+            listBoxB.setY(-1000);
+            listBoxB.setFocused(false);
+        }
+    }
+
+    private void drawListWindow(GuiGraphics graphics) {
+        if (listKind == ListKind.NONE) {
+            return;
+        }
+        int width = Math.min(420, this.width - 24);
+        int height = Math.min(320, this.height - 24);
+        int x = (this.width - width) / 2;
+        int y = (this.height - height) / 2;
+        Paint.surface(graphics, x, y, width, height, 12, false, 0.98F);
+        ExfaText.draw(graphics, listTitle(), x + 12, y + 10, 0xFFF4F7FB);
+        ExfaText.draw(graphics, "x", x + width - 16, y + 8, 0xFFF4F7FB);
+        java.util.List<String> rows = listRows();
+        int top = y + 32;
+        int bottom = y + height - (listEdit >= 0 ? 64 : 12);
+        graphics.enableScissor(x + 8, top, x + width - 8, Math.max(top + 1, bottom));
+        int row = rowH() + 6;
+        for (int i = 0; i < rows.size(); i++) {
+            int rowY = top + i * row;
+            if (rowY + row < top || rowY > bottom) {
+                continue;
+            }
+            Paint.surface(graphics, x + 10, rowY, width - 20, rowH(), 8, listEdit == i, 1.0F);
+            String shown = rows.get(i);
+            graphics.enableScissor(x + 16, rowY, x + width - 180, rowY + rowH());
+            ExfaText.draw(graphics, shown, x + 18, rowY + 4, 0xFFF4F7FB);
+            graphics.disableScissor();
+            ExfaText.draw(graphics, "Редактировать", x + width - 168, rowY + 4, 0xFFB7C0CE);
+            ExfaText.draw(graphics, "Удалить", x + width - 70, rowY + 4, 0xFFFF8AD4);
+        }
+        if (rows.isEmpty()) {
+            ExfaText.draw(graphics, "Пусто", x + 16, top, 0xFF8E98A8);
+        }
+        graphics.disableScissor();
+        if (listEdit >= 0 && listBox != null) {
+            listBox.setX(x + 12);
+            listBox.setY(y + height - 52);
+            listBox.setWidth(listKind == ListKind.EFFECT ? width - 90 : width - 24);
+            if (listKind == ListKind.EFFECT && listBoxB != null) {
+                listBoxB.setX(x + width - 72);
+                listBoxB.setY(y + height - 52);
+                listBoxB.setWidth(60);
+            } else if (listBoxB != null) {
+                listBoxB.setY(-1000);
+            }
+            ExfaText.draw(graphics, "Сохранить", x + width - 96, y + height - 24, 0xFFF4F7FB);
+        }
+    }
+
+    private boolean clickListWindow(double mouseX, double mouseY) {
+        int width = Math.min(420, this.width - 24);
+        int height = Math.min(320, this.height - 24);
+        int x = (this.width - width) / 2;
+        int y = (this.height - height) / 2;
+        if (mouseX < x || mouseX > x + width || mouseY < y || mouseY > y + height) {
+            listKind = ListKind.NONE;
+            listEdit = -1;
+            hideListBoxes();
+            return true;
+        }
+        if (mouseX >= x + width - 24 && mouseY <= y + 24) {
+            listKind = ListKind.NONE;
+            listEdit = -1;
+            hideListBoxes();
+            return true;
+        }
+        if (listEdit >= 0 && mouseY >= y + height - 28 && mouseX >= x + width - 110) {
+            saveListEdit();
+            return true;
+        }
+        java.util.List<String> rows = listRows();
+        int top = y + 32;
+        int row = rowH() + 6;
+        int index = (int) ((mouseY - top) / row);
+        int limit = y + height - (listEdit >= 0 ? 64 : 12);
+        if (index >= 0 && index < rows.size() && mouseY < limit) {
+            if (mouseX >= x + width - 78) {
+                deleteListRow(index);
+                return true;
+            }
+            if (mouseX >= x + width - 176) {
+                beginListEdit(index, rows.get(index));
+                return true;
+            }
+        }
+        return true;
+    }
+
+    private String listTitle() {
+        return switch (listKind) {
+            case WARP -> "Варпы";
+            case WARN -> "Предупреждения";
+            case EFFECT -> "Эффекты";
+            case PUNISH -> "Баны и муты";
+            case NONE -> "";
+        };
+    }
+
+    private java.util.List<String> listRows() {
+        return switch (listKind) {
+            case WARP -> ListedWarps.get();
+            case WARN -> "warns".equals(ListFeed.kind()) ? ListFeed.lines() : java.util.List.of();
+            case EFFECT -> Inspection.effects().stream().map(effect -> EffectNames.title(effect.id()) + " " + effect.level() + " " + (effect.seconds() < 0 ? "∞" : effect.seconds() + "с")).toList();
+            case PUNISH -> "punish".equals(ListFeed.kind()) ? ListFeed.lines() : java.util.List.of();
+            case NONE -> java.util.List.of();
+        };
+    }
+
+    private void beginListEdit(int index, String row) {
+        listEdit = index;
+        listKey = row;
+        listEditA = row;
+        listEditB = "";
+        if (listKind == ListKind.WARN && row.contains("|")) {
+            listKey = row.substring(0, row.indexOf('|'));
+            listEditA = row.substring(row.indexOf('|') + 1);
+        } else if (listKind == ListKind.PUNISH && row.startsWith("ban|")) {
+            listKey = "ban";
+            listEditA = row.substring(4);
+        } else if (listKind == ListKind.PUNISH && row.startsWith("mute|")) {
+            listKey = "mute";
+            listEditA = row.substring(5);
+        } else if (listKind == ListKind.EFFECT && index < Inspection.effects().size()) {
+            Inspection.Active effect = Inspection.effects().get(index);
+            listKey = effect.id();
+            listEditA = effect.seconds() < 0 ? "" : Integer.toString(effect.seconds());
+            listEditB = Integer.toString(effect.level());
+        }
+        if (listBox != null) {
+            listBox.setValue(listEditA);
+            listBox.setFocused(true);
+        }
+        if (listBoxB != null) {
+            listBoxB.setValue(listEditB);
+        }
+    }
+
+    private void saveListEdit() {
+        switch (listKind) {
+            case WARP -> send("warp rename " + listKey + " " + listEditA.trim());
+            case WARN -> send("warn set " + name() + " " + listKey + " " + listEditA.trim());
+            case EFFECT -> {
+                if (listEditA.isBlank()) {
+                    send("vital effect infinite " + name() + " " + listKey + " " + listEditB);
+                } else {
+                    send("vital effect give " + name() + " " + listKey + " " + listEditA.trim() + " " + listEditB.trim());
+                }
+            }
+            case PUNISH -> {
+                if ("ban".equals(listKey)) {
+                    send("ban " + name() + " " + listEditA.trim());
+                } else if ("mute".equals(listKey)) {
+                    send("mute " + name() + " " + listEditA.trim() + "m");
+                }
+            }
+            case NONE -> {
+            }
+        }
+        toast("Сохранено");
+        listEdit = -1;
+        hideListBoxes();
+    }
+
+    private void deleteListRow(int index) {
+        java.util.List<String> rows = listRows();
+        if (index < 0 || index >= rows.size()) {
+            return;
+        }
+        String row = rows.get(index);
+        switch (listKind) {
+            case WARP -> send("warp del " + row);
+            case WARN -> {
+                int bar = row.indexOf('|');
+                send("unwarn " + name() + " " + (bar < 0 ? row : row.substring(0, bar)));
+            }
+            case EFFECT -> {
+                if (index < Inspection.effects().size()) {
+                    send("vital effect clear " + name() + " " + Inspection.effects().get(index).id());
+                }
+            }
+            case PUNISH -> {
+                if (row.startsWith("ban|")) {
+                    send("unban " + name());
+                } else if (row.startsWith("mute|")) {
+                    send("unmute " + name());
+                }
+            }
+            case NONE -> {
+            }
+        }
+        toast("Удалено");
+        listEdit = -1;
+        hideListBoxes();
     }
 }

@@ -28,7 +28,7 @@ public final class ColorPalette {
     }
 
     public enum Target {
-        PANEL, WHEEL
+        PANEL, WHEEL, TEXT
     }
 
     private boolean open;
@@ -52,7 +52,11 @@ public final class ColorPalette {
 
     public void open(Target next, Font font) {
         target = next;
-        read(next == Target.PANEL ? ClientSettings.panelColor() : ClientSettings.wheelColor());
+        read(switch (next) {
+            case PANEL -> ClientSettings.panelColor();
+            case WHEEL -> ClientSettings.wheelColor();
+            case TEXT -> ClientSettings.textColor();
+        });
         if (hex == null) {
             hex = new EditBox(font, 0, 0, 78, 16, Component.literal("hex"));
             hex.setMaxLength(6);
@@ -91,7 +95,11 @@ public final class ColorPalette {
         originX = Math.max(8, (screenWidth - WIDTH) / 2);
         originY = Math.max(8, (screenHeight - HEIGHT) / 2);
         Paint.surface(graphics, originX, originY, WIDTH, HEIGHT, 12, false, 0.98F, 0xFF1A1C24);
-        ExfaText.draw(graphics, "Палитра", originX + 16, originY + 10, 0xFFF4F7FB);
+        ExfaText.draw(graphics, switch (target) {
+            case PANEL -> "Цвет меню";
+            case WHEEL -> "Цвет колеса";
+            case TEXT -> "Цвет текста";
+        }, originX + 16, originY + 10, 0xFFF4F7FB);
         ExfaText.draw(graphics, "x", originX + WIDTH - 18, originY + 8, 0xFFF4F7FB);
         ensureWheel();
         int wheelX = originX + 16;
@@ -172,10 +180,10 @@ public final class ColorPalette {
 
     private void apply(boolean persist) {
         int color = argb();
-        if (target == Target.PANEL) {
-            ClientSettings.panelColor(color, persist);
-        } else {
-            ClientSettings.wheelColor(color, persist);
+        switch (target) {
+            case PANEL -> ClientSettings.panelColor(color, persist);
+            case WHEEL -> ClientSettings.wheelColor(color, persist);
+            case TEXT -> ClientSettings.textColor(color, persist);
         }
     }
 

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.bukkit.command.Command;
 import org.bukkit.command.SimpleCommandMap;
@@ -19,12 +20,16 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class ExfaPlugin extends JavaPlugin {
-    public static final String VERSION = "1.1.2";
+    public static final String VERSION = "1.1.7";
     private final Map<UUID, Location> backs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> mutes = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> vanished = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> spies = new ConcurrentHashMap<>();
     private final java.util.Set<UUID> stunned = ConcurrentHashMap.newKeySet();
+    private Records records;
+    private ExfaCommands commands;
+    private Link link;
+    private PlayerListChannel players;
     private File dataFile;
     private YamlConfiguration data;
 
@@ -37,12 +42,16 @@ public final class ExfaPlugin extends JavaPlugin {
         data = YamlConfiguration.loadConfiguration(dataFile);
         saveDefaultConfig();
         loadMutes();
+        records = new Records(this);
         ExfaCommands commands = new ExfaCommands(this);
+        this.commands = commands;
+        link = new Link(this);
+        link.register();
         InvseeListener inventory = new InvseeListener(this);
         ProtectionListener protection = new ProtectionListener(this);
         for (String name : List.of(
                 "exfa", "tp", "tphere", "back", "invsee", "endersee", "heal", "feed", "god", "fly",
-                "speed", "give", "kick", "spectate", "mute", "unmute", "spy", "warn", "warns", "tempban", "ban", "unban", "vanish", "stun", "warp", "vital")) {
+                "speed", "give", "kick", "spectate", "mute", "unmute", "spy", "warn", "warns", "unwarn", "tempban", "ban", "unban", "vanish", "stun", "warp", "vital", "historychat", "achat", "core", "server", "at")) {
             if (getCommand(name) == null) {
                 continue;
             }
@@ -51,9 +60,13 @@ public final class ExfaPlugin extends JavaPlugin {
         }
         getServer().getPluginManager().registerEvents(inventory, this);
         getServer().getPluginManager().registerEvents(protection, this);
-        new PlayerListChannel(this).register();
+        getServer().getPluginManager().registerEvents(records, this);
+        records.start();
+        players = new PlayerListChannel(this);
+        players.register();
         new InspectChannel(this).register();
         SiteChannel.register(this);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, "bungeecord:main");
         hideShortCommands();
         getServer().getOnlinePlayers().forEach(this::hideVanishedFrom);
     }
@@ -229,10 +242,188 @@ public final class ExfaPlugin extends JavaPlugin {
     }
 
     public void addWarn(UUID id, String by, String reason) {
+        String warnId = Long.toString(System.currentTimeMillis(), 36);
         List<String> lines = data.getStringList("warns." + id);
-        lines.add(Instant.now() + " | " + by + " | " + reason);
+        lines.add(warnId + "|" + Instant.now() + "|" + by + "|" + reason);
         data.set("warns." + id, lines);
         save();
+    }
+
+    public boolean editWarn(UUID id, String warnId, String reason) {
+        List<String> lines = new ArrayList<>(data.getStringList("warns." + id));
+        boolean changed = false;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (line.equals(warnId) || line.startsWith(warnId + "|")) {
+                String[] parts = line.split("\\|", 4);
+                if (parts.length >= 4) {
+                    lines.set(i, parts[0] + "|" + parts[1] + "|" + parts[2] + "|" + reason);
+                } else {
+                    lines.set(i, warnId + "|" + Instant.now() + "|EXFA|" + reason);
+                }
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return false;
+        }
+        data.set("warns." + id, lines);
+        save();
+        return true;
+    }
+
+    public String feedWarns(String name) {
+        UUID id = identityOf(name);
+        StringBuilder text = new StringBuilder("list warns\n");
+        if (id == null) {
+            return text.toString();
+        }
+        for (String line : warns(id)) {
+            String[] parts = line.split("\\|", 4);
+            if (parts.length >= 4) {
+                text.append(parts[0]).append('|').append(parts[3].replace('\n', ' ')).append('\n');
+            } else if (!line.isBlank()) {
+                text.append(Integer.toHexString(line.hashCode())).append('|').append(line.replace('\n', ' ')).append('\n');
+            }
+        }
+        return text.toString();
+    }
+
+    public String feedPunish(String name) {
+        StringBuilder text = new StringBuilder("list punish\n");
+        BanList bans = Bukkit.getBanList(BanList.Type.NAME);
+        if (bans.isBanned(name)) {
+            var entry = bans.getBanEntry(name);
+            String reason = entry == null || entry.getReason() == null ? "" : entry.getReason();
+            text.append("ban|").append(reason.replace('\n', ' ')).append('\n');
+        }
+        UUID id = identityOf(name);
+        Long until = id == null ? null : mutes.get(id);
+        if (until != null && until > System.currentTimeMillis()) {
+            long minutes = Math.max(1L, (until - System.currentTimeMillis()) / 60000L);
+            text.append("mute|").append(minutes).append('\n');
+        }
+        return text.toString();
+    }
+
+    private static UUID identityOf(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            return online.getUniqueId();
+        }
+        return OfflineItems.findId(name);
+    }
+
+    public boolean removeWarn(UUID id, String warnId) {
+        List<String> lines = new ArrayList<>(data.getStringList("warns." + id));
+        boolean removed = lines.removeIf(line -> line.equals(warnId) || line.startsWith(warnId + "|"));
+        if (!removed) {
+            return false;
+        }
+        data.set("warns." + id, lines);
+        save();
+        return true;
+    }
+
+    public Records records() {
+        return records;
+    }
+
+    public Link link() {
+        return link;
+    }
+
+    public String serverName() {
+        String name = getConfig().getString("server-name", "local");
+        return name == null || name.isBlank() ? "local" : name.trim();
+    }
+
+    public String linkSecret() {
+        String secret = getConfig().getString("link-secret", "");
+        return secret == null ? "" : secret.trim();
+    }
+
+    public List<String> peers() {
+        List<String> names = getConfig().getStringList("peers");
+        return names == null ? List.of() : names;
+    }
+
+    public void pushPlayers() {
+        if (players != null) {
+            players.pushOnlineStaff();
+        }
+    }
+
+    public void mirror(String op, String rest) {
+        if (link != null) {
+            link.mirror(op, rest);
+        }
+    }
+
+    public void defer(String name, String action) {
+        String key = "later." + name.toLowerCase(java.util.Locale.ROOT);
+        List<String> lines = stored(key);
+        lines.add(action);
+        store(key, lines);
+    }
+
+    public List<String> takeDeferred(String name) {
+        String key = "later." + name.toLowerCase(java.util.Locale.ROOT);
+        List<String> lines = stored(key);
+        if (!lines.isEmpty()) {
+            data.set(key, null);
+            save();
+        }
+        return lines;
+    }
+
+    public void applyDeferred(Player player) {
+        if (commands != null) {
+            commands.applyLater(player);
+        }
+    }
+
+    public void connect(Player carrier, String who, String server) {
+        Player target = Bukkit.getPlayerExact(who);
+        Player via = target != null ? target : carrier;
+        if (via == null || server == null || server.isBlank()) {
+            return;
+        }
+        try {
+            java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream();
+            java.io.DataOutputStream output = new java.io.DataOutputStream(raw);
+            if (target != null) {
+                output.writeUTF("Connect");
+                output.writeUTF(server);
+            } else {
+                output.writeUTF("ConnectOther");
+                output.writeUTF(who);
+                output.writeUTF(server);
+            }
+            via.sendPluginMessage(this, "bungeecord:main", raw.toByteArray());
+            if (carrier != null && carrier.isOnline()) {
+                String seen = link == null ? serverName() : link.here();
+                carrier.sendMessage("Перенос " + who + " на " + server + ". Этот сервер для прокси: " + seen);
+            }
+        } catch (java.io.IOException exception) {
+            getLogger().warning("Could not send " + who + " to " + server + ": " + exception.getMessage());
+        }
+    }
+
+    public List<String> stored(String path) {
+        return new ArrayList<>(data.getStringList(path));
+    }
+
+    public void store(String path, List<String> lines) {
+        data.set(path, lines);
+        save();
+    }
+
+    public Set<String> sectionKeys(String path) {
+        if (data.getConfigurationSection(path) == null) {
+            return java.util.Set.of();
+        }
+        return data.getConfigurationSection(path).getKeys(false);
     }
 
     public List<String> warns(UUID id) {
@@ -287,8 +478,9 @@ public final class ExfaPlugin extends JavaPlugin {
         }
         Map<String, Command> known = commands.getKnownCommands();
         for (String name : List.of(
+                "tp", "tphere", "back", "heal", "feed", "god", "fly", "speed", "vanish", "server", "at",
                 "invsee", "endersee", "mute", "unmute", "spy", "warn", "warns", "tempban",
-                "warp", "stun", "ban", "unban", "give", "kick", "spectate", "vital")) {
+                "warp", "stun", "ban", "unban", "give", "kick", "spectate", "vital", "historychat", "achat", "core", "unwarn")) {
             Command namespaced = known.get("exfa:" + name);
             if (namespaced != null && namespaced == known.get(name)) {
                 known.remove(name);

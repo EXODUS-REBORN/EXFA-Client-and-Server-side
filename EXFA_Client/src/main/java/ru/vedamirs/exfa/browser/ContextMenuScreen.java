@@ -135,7 +135,7 @@ public final class ContextMenuScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         pointerX = mouseX;
         pointerY = mouseY;
-        VectorGraphics.drawBlur(graphics);
+        // The game already blurs the screen once. A second blur in the same frame throws.
         int wheelAlpha = (ClientSettings.wheelColor() >>> 24) & 0xFF;
         int veil = (Math.round(0x4C * wheelAlpha / 255.0F) << 24) | 0x080B12;
         VectorGraphics.drawRoundedRect(graphics, 0.0F, 0.0F, this.width, this.height, 0.0F, Paint.tone(veil));
@@ -219,7 +219,7 @@ public final class ContextMenuScreen extends Screen {
             widest = Math.max(widest, ExfaText.width(entry.title().getString()));
             widest = Math.max(widest, ExfaText.width(entry.subtitle().getString()));
         }
-        cardWidth = widest + pad * 2;
+        cardWidth = widest + pad * 2 + ru.vedamirs.exfa.ui.ButtonIcons.pad(entries.get(0).title().getString());
         cardHeight = line * 2 + pad * 2;
         int count = Math.max(entries.size(), 2);
         int hubClear = 78 + Math.max(cardWidth, cardHeight) / 2 + 18;
@@ -303,10 +303,14 @@ public final class ContextMenuScreen extends Screen {
         int pad = 8;
         String title = entry.title().getString();
         String subtitle = entry.subtitle().getString();
-        int titleX = x + (cardWidth - ExfaText.width(title)) / 2;
-        int subtitleX = x + (cardWidth - ExfaText.width(subtitle)) / 2;
-        ExfaText.draw(graphics, title, titleX, y + pad, wheelInk(0xFFF4F7FB));
-        ExfaText.draw(graphics, subtitle, subtitleX, y + pad + ExfaText.lineHeight(), wheelInk(0xFFB7C0CE));
+        String svg = ru.vedamirs.exfa.ui.ButtonIcons.of(title);
+        int icon = svg == null ? 0 : Math.min(16, Math.max(10, cardHeight - 10));
+        if (icon > 0) {
+            VectorGraphics.drawSVG(graphics, svg, x + 6, y + (cardHeight - icon) / 2.0F, icon, icon, wheelInk(0xFFF4F7FB));
+        }
+        int textX = x + pad + (icon > 0 ? icon + 4 : 0);
+        ExfaText.draw(graphics, title, textX, y + pad, wheelInk(0xFFF4F7FB));
+        ExfaText.draw(graphics, subtitle, textX, y + pad + ExfaText.lineHeight(), wheelInk(0xFFB7C0CE));
     }
 
     private void drawFace(GuiGraphics graphics, PlayerSkin skin, int x, int y, int size) {

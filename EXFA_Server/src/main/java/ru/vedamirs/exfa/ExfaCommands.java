@@ -28,7 +28,7 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
             return true;
         }
         try {
-            return switch (command.getName().toLowerCase(Locale.ROOT)) {
+            boolean done = switch (command.getName().toLowerCase(Locale.ROOT)) {
                 case "exfa" -> help(admin);
                 case "tp" -> tp(admin, args);
                 case "tphere" -> tphere(admin, args);
@@ -48,6 +48,7 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
                 case "spectate" -> spectate(admin, args);
                 case "warn" -> warn(admin, args);
                 case "warns" -> warns(admin, args);
+                case "unwarn" -> unwarn(admin, args);
                 case "tempban" -> tempban(admin, args);
                 case "ban" -> ban(admin, args);
                 case "unban" -> unban(admin, args);
@@ -55,8 +56,18 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
                 case "stun" -> stun(admin, args);
                 case "warp" -> warp(admin, args);
                 case "vital" -> vital(admin, args);
+                case "historychat" -> history(admin, args);
+                case "achat" -> achat(admin, args);
+                case "core" -> core(admin, args);
+                case "server" -> sendServer(admin, args);
+                case "at" -> at(admin, args);
                 default -> false;
             };
+            if (done && !"exfa".equalsIgnoreCase(command.getName())) {
+                String target = args.length == 0 ? "-" : args[0];
+                plugin.records().audit(admin.getName(), target, command.getName() + " " + String.join(" ", args));
+            }
+            return done;
         } catch (IllegalArgumentException exception) {
             admin.sendMessage("Неверное время. Пример: 30m, 2h, 1d.");
             return true;
@@ -64,11 +75,11 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
     }
 
     private boolean help(Player admin) {
-        admin.sendMessage("EXFA: /tp /tphere /back /heal /feed /god /fly /vanish");
-        admin.sendMessage("EXFA: /speed <1-10> [игрок], /speed fly <1-10> [игрок]");
-        admin.sendMessage("EXFA: /exfa:spectate /exfa:spy /exfa:invsee /exfa:endersee /exfa:give /exfa:kick");
-        admin.sendMessage("EXFA: /exfa:tempban /exfa:ban /exfa:unban /exfa:stun /exfa:warp. Права: exfa.* через LuckPerms.");
-        admin.sendMessage("EXFA: /exfa:vital health|food|armor|effect|slot");
+        admin.sendMessage("EXFA: /exfa:tp /exfa:tphere /exfa:back /exfa:heal /exfa:feed /exfa:god /exfa:fly");
+        admin.sendMessage("EXFA: ники через запятую, затем аргументы. Пример: /exfa:heal Nick1,Nick2");
+        admin.sendMessage("EXFA: /exfa:speed Nick1,Nick2 5 и /exfa:speed fly Nick1,Nick2 5");
+        admin.sendMessage("EXFA: /exfa:warp to Nick1,Nick2 имя, /exfa:server Nick1,Nick2 dev");
+        admin.sendMessage("EXFA: /exfa:vital health|food|armor|effect, /exfa:historychat, /exfa:achat, /exfa:core");
         return true;
     }
 
@@ -162,14 +173,8 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
             return true;
         }
         plugin.remember(admin);
-        admin.setGameMode(org.bukkit.GameMode.SPECTATOR);
-        admin.teleport(target.getLocation());
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            if (admin.isOnline() && target.isOnline() && admin.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
-                admin.setSpectatorTarget(target);
-            }
-        });
-        admin.sendMessage("Наблюдение за " + target.getName());
+        plugin.records().watch(admin, target);
+        admin.sendMessage("Наблюдение за " + target.getName() + ". Камера на уровне глаз.");
         return true;
     }
 
@@ -237,78 +242,84 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
     }
 
     private boolean heal(Player admin, String[] args) {
-        Player target = args.length == 0 ? admin : need(admin, args[0]);
-        if (target == null) {
-            return true;
-        }
-        target.setHealth(target.getMaxHealth());
-        target.setFireTicks(0);
-        target.setFoodLevel(20);
-        admin.sendMessage(target.getName() + " вылечен.");
-        return true;
+        return live(admin, args, "heal", target -> {
+            target.setHealth(target.getMaxHealth());
+            target.setFireTicks(0);
+            target.setFoodLevel(20);
+            admin.sendMessage(target.getName() + " вылечен.");
+        });
     }
 
     private boolean feed(Player admin, String[] args) {
-        Player target = args.length == 0 ? admin : need(admin, args[0]);
-        if (target == null) {
-            return true;
-        }
-        target.setFoodLevel(20);
-        target.setSaturation(20f);
-        admin.sendMessage(target.getName() + " накормлен.");
-        return true;
+        return live(admin, args, "feed", target -> {
+            target.setFoodLevel(20);
+            target.setSaturation(20f);
+            admin.sendMessage(target.getName() + " накормлен.");
+        });
     }
 
     private boolean god(Player admin, String[] args) {
-        Player target = args.length == 0 ? admin : need(admin, args[0]);
-        if (target == null) {
-            return true;
-        }
-        target.setInvulnerable(!target.isInvulnerable());
-        admin.sendMessage(target.getName() + (target.isInvulnerable() ? " бессмертен." : " снова смертен."));
-        return true;
+        return live(admin, args, "god", target -> {
+            target.setInvulnerable(!target.isInvulnerable());
+            admin.sendMessage(target.getName() + (target.isInvulnerable() ? " бессмертен." : " снова смертен."));
+        });
     }
 
     private boolean fly(Player admin, String[] args) {
-        Player target = args.length == 0 ? admin : need(admin, args[0]);
-        if (target == null) {
-            return true;
-        }
-        boolean allow = !target.getAllowFlight();
-        target.setAllowFlight(allow);
-        target.setFlying(allow);
-        admin.sendMessage(target.getName() + (allow ? " может летать." : " больше не летает."));
-        return true;
+        return live(admin, args, "fly", target -> {
+            boolean allow = !target.getAllowFlight();
+            target.setAllowFlight(allow);
+            target.setFlying(allow);
+            admin.sendMessage(target.getName() + (allow ? " может летать." : " больше не летает."));
+        });
     }
 
     private boolean speed(Player admin, String[] args) {
-        boolean fly = args.length > 0 && args[0].equalsIgnoreCase("fly");
-        int index = fly ? 1 : 0;
-        if (args.length <= index) {
-            admin.sendMessage("Использование: /speed <1-10> [игрок] или /speed fly <1-10> [игрок]");
+        boolean flySpeed = args.length > 0 && args[0].equalsIgnoreCase("fly");
+        String[] rest = flySpeed ? Arrays.copyOfRange(args, 1, args.length) : args;
+        if (rest.length == 0) {
+            admin.sendMessage("Использование: /exfa:speed <ники> <1-10> или /exfa:speed fly <ники> <1-10>");
             return true;
         }
+        String nicks = "";
         int value;
         try {
-            value = Integer.parseInt(args[index]);
+            if (rest.length == 1) {
+                value = Integer.parseInt(rest[0]);
+            } else {
+                nicks = rest[0];
+                value = Integer.parseInt(rest[1]);
+            }
         } catch (NumberFormatException exception) {
-            admin.sendMessage("Скорость от 1 до 10.");
+            admin.sendMessage("Скорость от 1 до 10. Пример: /exfa:speed Nick1,Nick2 5");
             return true;
         }
         if (value < 1 || value > 10) {
             admin.sendMessage("Скорость от 1 до 10.");
             return true;
         }
-        Player target = args.length > index + 1 ? need(admin, args[index + 1]) : admin;
-        if (target == null) {
+        String queued = "speed " + (flySpeed ? "fly " : "walk ") + value;
+        java.util.function.Consumer<Player> effect = target -> {
+            if (flySpeed) {
+                target.setFlySpeed(Math.min(1f, value / 10f));
+                admin.sendMessage("Скорость полёта " + target.getName() + ": " + value);
+            } else {
+                target.setWalkSpeed(Math.min(1f, 0.2f * value));
+                admin.sendMessage("Скорость ходьбы " + target.getName() + ": " + value);
+            }
+        };
+        if (nicks.isBlank()) {
+            effect.accept(admin);
             return true;
         }
-        if (fly) {
-            target.setFlySpeed(Math.min(1f, value / 10f));
-            admin.sendMessage("Скорость полёта " + target.getName() + ": " + value);
-        } else {
-            target.setWalkSpeed(Math.min(1f, 0.2f * value));
-            admin.sendMessage("Скорость ходьбы " + target.getName() + ": " + value);
+        for (String name : names(nicks)) {
+            Player target = Bukkit.getPlayerExact(name);
+            if (target == null) {
+                plugin.defer(name, queued);
+                admin.sendMessage(name + " не в сети. Применится при входе.");
+                continue;
+            }
+            effect.accept(target);
         }
         return true;
     }
@@ -333,19 +344,23 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
             admin.sendMessage("Такого предмета нет.");
             return true;
         }
+        java.util.List<String> targets = new ArrayList<>();
         for (int i = 0; i < itemIndex; i++) {
+            targets.addAll(names(args[i]));
+        }
+        for (String name : targets) {
             org.bukkit.inventory.ItemStack stack = new org.bukkit.inventory.ItemStack(material, amount);
             try {
-                int left = OfflineItems.give(args[i], stack);
+                int left = OfflineItems.give(name, stack);
                 if (left < 0) {
-                    admin.sendMessage("Игрок " + args[i] + " не найден.");
+                    admin.sendMessage("Игрок " + name + " не найден.");
                 } else if (left > 0) {
-                    admin.sendMessage(args[i] + ": не влезло " + left + ".");
+                    admin.sendMessage(name + ": не влезло " + left + ".");
                 } else {
-                    admin.sendMessage("Выдано " + args[i] + ".");
+                    admin.sendMessage("Выдано " + name + ".");
                 }
             } catch (java.io.IOException exception) {
-                admin.sendMessage(args[i] + ": " + exception.getMessage());
+                admin.sendMessage(name + ": " + exception.getMessage());
             }
         }
         return true;
@@ -353,26 +368,26 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
 
     private boolean kick(Player admin, String[] args) {
         if (args.length < 1) {
-            admin.sendMessage("Использование: /kick <игрок> [причина]");
+            admin.sendMessage("Использование: /exfa:kick <ники> [причина]");
             return true;
         }
-        Player target = need(admin, args[0]);
-        if (target == null) {
-            return true;
+        String reason = args.length == 1 ? "кик" : String.join(" ", Arrays.copyOfRange(args, 1, args.length));
+        for (String name : names(args[0])) {
+            Player target = Bukkit.getPlayerExact(name);
+            if (target == null) {
+                plugin.defer(name, "kick " + reason);
+                admin.sendMessage(name + " не в сети. Кик применится при входе.");
+                continue;
+            }
+            target.kickPlayer(reason);
+            admin.sendMessage(target.getName() + " кикнут: " + reason);
         }
-        String reason = args.length == 1 ? "кик" : String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
-        target.kickPlayer(reason);
-        admin.sendMessage(target.getName() + " кикнут: " + reason);
         return true;
     }
 
     private boolean mute(Player admin, String[] args) {
         if (args.length < 1) {
-            admin.sendMessage("Использование: /mute <игрок> [время] [причина]");
-            return true;
-        }
-        Player target = need(admin, args[0]);
-        if (target == null) {
+            admin.sendMessage("Использование: /exfa:mute <ники> [время] [причина]");
             return true;
         }
         long until = 0L;
@@ -391,9 +406,20 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
         if (until == 0L) {
             until = System.currentTimeMillis() + 365L * 86_400_000L;
         }
-        plugin.setMute(target.getUniqueId(), until);
-        admin.sendMessage(target.getName() + " заглушен: " + reason);
-        target.sendMessage("Вы заглушены: " + reason);
+        for (String name : names(args[0])) {
+            java.util.UUID id = identity(name);
+            if (id == null) {
+                plugin.defer(name, "mute " + until + " " + reason);
+                admin.sendMessage(name + " не найден. Мут применится при входе.");
+                continue;
+            }
+            plugin.setMute(id, until);
+            Player online = Bukkit.getPlayerExact(name);
+            if (online != null) {
+                online.sendMessage("Вы заглушены: " + reason);
+            }
+            admin.sendMessage(name + " заглушен: " + reason);
+        }
         return true;
     }
 
@@ -418,18 +444,39 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
     }
 
     private boolean warn(Player admin, String[] args) {
-        if (args.length < 1) {
-            admin.sendMessage("Использование: /warn <игрок> [причина]");
+        if (args.length >= 1 && args[0].equalsIgnoreCase("set")) {
+            if (args.length < 4) {
+                admin.sendMessage("Использование: /exfa:warn set <ник> <id> <причина>");
+                return true;
+            }
+            java.util.UUID id = identity(args[1]);
+            if (id == null) {
+                admin.sendMessage("Игрок не найден.");
+                return true;
+            }
+            String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 3, args.length));
+            admin.sendMessage(plugin.editWarn(id, args[2], reason) ? "Причина обновлена." : "Такого предупреждения нет.");
             return true;
         }
-        Player target = need(admin, args[0]);
-        if (target == null) {
+        if (args.length < 1) {
+            admin.sendMessage("Использование: /exfa:warn <ники> [причина]");
             return true;
         }
         String reason = args.length == 1 ? "без причины" : String.join(" ", Arrays.copyOfRange(args, 1, args.length));
-        plugin.addWarn(target.getUniqueId(), admin.getName(), reason);
-        admin.sendMessage("Предупреждение выдано " + target.getName());
-        target.sendMessage("Предупреждение от " + admin.getName() + ": " + reason);
+        for (String name : names(args[0])) {
+            java.util.UUID id = identity(name);
+            if (id == null) {
+                plugin.defer(name, "warn " + reason);
+                admin.sendMessage(name + " не найден. Варн применится при входе.");
+                continue;
+            }
+            plugin.addWarn(id, admin.getName(), reason);
+            Player online = Bukkit.getPlayerExact(name);
+            if (online != null) {
+                online.sendMessage("Предупреждение от " + admin.getName() + ": " + reason);
+            }
+            admin.sendMessage("Предупреждение выдано " + name);
+        }
         return true;
     }
 
@@ -452,20 +499,124 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    private boolean unwarn(Player admin, String[] args) {
+        if (args.length < 2) {
+            admin.sendMessage("Использование: /exfa:unwarn <игрок> <id>");
+            return true;
+        }
+        java.util.UUID id = identity(args[0]);
+        if (id == null) {
+            admin.sendMessage("Игрок " + args[0] + " не найден.");
+            return true;
+        }
+        admin.sendMessage(plugin.removeWarn(id, args[1]) ? "Предупреждение " + args[1] + " удалено." : "Такого предупреждения нет.");
+        return true;
+    }
+
+    private boolean history(Player admin, String[] args) {
+        if (args.length < 1) {
+            admin.sendMessage("Использование: /exfa:historychat <ник> [страница]");
+            return true;
+        }
+        int page = 0;
+        if (args.length > 1) {
+            try {
+                page = Math.max(0, Integer.parseInt(args[1]) - 1);
+            } catch (NumberFormatException exception) {
+                admin.sendMessage("Страница должна быть числом.");
+                return true;
+            }
+        }
+        for (String line : plugin.records().feedChat(args[0], page).split("\n")) {
+            if (!line.startsWith("feed ")) {
+                admin.sendMessage(line);
+            }
+        }
+        return true;
+    }
+
+    private boolean achat(Player admin, String[] args) {
+        if (args.length < 1) {
+            admin.sendMessage("Использование: /exfa:achat <сообщение>");
+            return true;
+        }
+        if (!plugin.records().client(admin)) {
+            plugin.records().markClient(admin);
+        }
+        plugin.records().adminChat(admin, String.join(" ", args));
+        return true;
+    }
+
+    private boolean at(Player admin, String[] args) {
+        if (args.length < 2) {
+            admin.sendMessage("Использование: /exfa:at <сервер> <команда>");
+            return true;
+        }
+        String server = args[0];
+        String line = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
+        if (line.startsWith("vital drag ")) {
+            plugin.link().transfer(admin, server, line);
+            return true;
+        }
+        if (line.contains(" edit ")) {
+            admin.performCommand("exfa:" + line);
+            return true;
+        }
+        plugin.link().exec(admin, server, line);
+        return true;
+    }
+
+    private boolean core(Player admin, String[] args) {
+        if (args.length < 3) {
+            admin.sendMessage("Использование: /exfa:core lookup|rollback <игрок> <секунды> [радиус]");
+            return true;
+        }
+        int seconds;
+        int radius = 0;
+        try {
+            seconds = Integer.parseInt(args[2]);
+            if (args.length > 3) {
+                radius = Integer.parseInt(args[3]);
+            }
+        } catch (NumberFormatException exception) {
+            admin.sendMessage("Секунды и радиус должны быть числами.");
+            return true;
+        }
+        String body = args[0].equalsIgnoreCase("rollback")
+                ? CoreBridge.rollback(admin, args[1], seconds, radius)
+                : CoreBridge.lookup(admin, args[1], seconds, radius);
+        for (String line : body.split("\n")) {
+            if (!line.startsWith("feed ")) {
+                admin.sendMessage(line);
+            }
+        }
+        return true;
+    }
+
+    private java.util.UUID identity(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            return online.getUniqueId();
+        }
+        return OfflineItems.findId(name);
+    }
+
     private boolean tempban(Player admin, String[] args) {
         if (args.length < 2) {
             admin.sendMessage("Использование: /tempban <игрок> <время> [причина]");
             return true;
         }
-        String name = args[0];
         OptionalLong parsed = Durations.parse(args[1]);
         if (parsed.isEmpty()) {
             admin.sendMessage("Укажите время, например 2h или 1d.");
             return true;
         }
         String reason = args.length == 2 ? "временная блокировка" : String.join(" ", Arrays.copyOfRange(args, 2, args.length));
-        plugin.tempBan(name, admin.getName(), reason, new Date(System.currentTimeMillis() + parsed.getAsLong()));
-        admin.sendMessage(name + " заблокирован на " + args[1] + ": " + reason);
+        Date until = new Date(System.currentTimeMillis() + parsed.getAsLong());
+        for (String name : names(args[0])) {
+            plugin.tempBan(name, admin.getName(), reason, until);
+            admin.sendMessage(name + " заблокирован на " + args[1] + ": " + reason);
+        }
         return true;
     }
 
@@ -474,10 +625,11 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
             admin.sendMessage("Использование: /ban <игрок> [причина]");
             return true;
         }
-        String name = args[0];
         String reason = args.length == 1 ? "блокировка" : String.join(" ", Arrays.copyOfRange(args, 1, args.length));
-        plugin.ban(name, admin.getName(), reason);
-        admin.sendMessage(name + " заблокирован: " + reason);
+        for (String name : names(args[0])) {
+            plugin.ban(name, admin.getName(), reason);
+            admin.sendMessage(name + " заблокирован: " + reason);
+        }
         return true;
     }
 
@@ -491,16 +643,48 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
     }
 
     private boolean vanish(Player admin, String[] args) {
-        Player target = args.length == 0 ? admin : need(admin, args[0]);
-        if (target == null) {
-            return true;
-        }
-        boolean hidden = plugin.toggleVanish(target);
-        admin.sendMessage(target.getName() + (hidden ? " скрыт." : " снова виден."));
-        return true;
+        return live(admin, args, "vanish", target -> {
+            boolean hidden = plugin.toggleVanish(target);
+            admin.sendMessage(target.getName() + (hidden ? " скрыт." : " снова виден."));
+        });
     }
 
     private boolean warp(Player admin, String[] args) {
+        if (args.length > 0 && args[0].equalsIgnoreCase("rename") && args.length >= 3) {
+            Location location = plugin.warp(args[1]);
+            if (location == null) {
+                admin.sendMessage("Такого варпа нет.");
+                return true;
+            }
+            plugin.deleteWarp(args[1]);
+            plugin.saveWarp(args[2], location);
+            admin.sendMessage("Варп " + args[1] + " теперь называется " + args[2]);
+            return true;
+        }
+        if (args.length > 0 && args[0].equalsIgnoreCase("to")) {
+            if (args.length < 3) {
+                admin.sendMessage("Использование: /exfa:warp to <ники> <имя>");
+                return true;
+            }
+            String warpName = String.join(" ", Arrays.copyOfRange(args, 2, args.length));
+            Location location = plugin.warp(warpName);
+            if (location == null) {
+                admin.sendMessage("Такого варпа нет.");
+                return true;
+            }
+            for (String name : names(args[1])) {
+                Player target = Bukkit.getPlayerExact(name);
+                if (target == null) {
+                    plugin.defer(name, "warp " + warpName);
+                    admin.sendMessage(name + " не в сети. Телепорт применится при входе.");
+                    continue;
+                }
+                plugin.remember(target);
+                target.teleport(location);
+                admin.sendMessage(target.getName() + " отправлен на варп " + warpName);
+            }
+            return true;
+        }
         if (args.length == 0 || args[0].equalsIgnoreCase("list")) {
             List<String> names = plugin.warps();
             admin.sendMessage(names.isEmpty() ? "Варпов нет." : "Варпы: " + String.join(", ", names));
@@ -539,6 +723,9 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
             admin.sendMessage("Использование: /exfa:vital effect infinite <игрок> <эффект> <уровень>");
             admin.sendMessage("Использование: /exfa:vital effect clear <игрок> <эффект>");
             admin.sendMessage("Использование: /exfa:vital slot take|put <игрок> inv|ender <слот>");
+            admin.sendMessage("Использование: /exfa:vital drag pick|place|shift ...");
+            admin.sendMessage("Использование: /exfa:vital meta <игрок> inv|ender|self <слот> name|lore|snbt <текст>");
+            admin.sendMessage("Использование: /exfa:vital attr <игрок> <атрибут> <значение|reset>");
             return true;
         }
         String kind = args[0].toLowerCase(Locale.ROOT);
@@ -546,25 +733,28 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
             String message = switch (kind) {
                 case "health" -> {
                     if (args.length < 4) {
-                        yield "Использование: /exfa:vital health <игрок> <сейчас> <максимум>";
+                        yield "Использование: /exfa:vital health <ники> <сейчас> <максимум>";
                     }
-                    yield Vitals.health(args[1], Double.parseDouble(args[2]), Double.parseDouble(args[3]));
+                    yield eachNick(args[1], nick -> Vitals.health(nick, Double.parseDouble(args[2]), Double.parseDouble(args[3])));
                 }
                 case "food" -> {
                     if (args.length < 3) {
-                        yield "Использование: /exfa:vital food <игрок> <0-20>";
+                        yield "Использование: /exfa:vital food <ники> <0-20>";
                     }
-                    yield Vitals.food(args[1], Integer.parseInt(args[2]));
+                    yield eachNick(args[1], nick -> Vitals.food(nick, Integer.parseInt(args[2])));
                 }
                 case "armor" -> {
                     if (args.length < 3) {
-                        yield "Использование: /exfa:vital armor <игрок> <очки>";
+                        yield "Использование: /exfa:vital armor <ники> <очки>";
                     }
-                    yield Vitals.armor(args[1], Integer.parseInt(args[2]));
+                    yield eachNick(args[1], nick -> Vitals.armor(nick, Integer.parseInt(args[2])));
                 }
                 case "effect" -> effectCommand(args);
                 case "slot" -> slotCommand(admin, args);
-                default -> "Неизвестное действие. health, food, armor, effect или slot.";
+                case "drag" -> dragCommand(admin, args);
+                case "meta" -> metaCommand(admin, args);
+                case "attr" -> attrCommand(args);
+                default -> "Неизвестное действие. health, food, armor, effect, slot, drag, meta или attr.";
             };
             admin.sendMessage(message);
         } catch (NumberFormatException exception) {
@@ -579,18 +769,29 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
         }
         String mode = args[1].toLowerCase(Locale.ROOT);
         if (mode.equals("clear")) {
-            return Vitals.clearEffect(args[2], args[3]);
+            return eachNick(args[2], nick -> Vitals.clearEffect(nick, args[3]));
         }
         if (args.length < 5) {
-            return "Использование: /exfa:vital effect give <игрок> <эффект> <секунды> <уровень>";
+            return "Использование: /exfa:vital effect give <ники> <эффект> <секунды> <уровень>";
         }
         if (mode.equals("infinite")) {
-            return Vitals.giveEffect(args[2], args[3], 1, Integer.parseInt(args[4]), true);
+            return eachNick(args[2], nick -> Vitals.giveEffect(nick, args[3], 1, Integer.parseInt(args[4]), true));
         }
         if (args.length < 6) {
-            return "Использование: /exfa:vital effect give <игрок> <эффект> <секунды> <уровень>";
+            return "Использование: /exfa:vital effect give <ники> <эффект> <секунды> <уровень>";
         }
-        return Vitals.giveEffect(args[2], args[3], Integer.parseInt(args[4]), Integer.parseInt(args[5]), false);
+        return eachNick(args[2], nick -> Vitals.giveEffect(nick, args[3], Integer.parseInt(args[4]), Integer.parseInt(args[5]), false));
+    }
+
+    private static String eachNick(String raw, java.util.function.Function<String, String> action) {
+        StringBuilder text = new StringBuilder();
+        for (String nick : names(raw)) {
+            if (!text.isEmpty()) {
+                text.append('\n');
+            }
+            text.append(action.apply(nick));
+        }
+        return text.isEmpty() ? "Укажите ник." : text.toString();
     }
 
     private static String slotCommand(Player admin, String[] args) {
@@ -612,17 +813,198 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
         return Vitals.take(admin, args[2], ender, slot);
     }
 
+    private static String dragCommand(Player admin, String[] args) {
+        if (args.length < 5) {
+            return "Использование: /exfa:vital drag pick|place <игрок> inv|ender|self <слот>";
+        }
+        String mode = args[1].toLowerCase(Locale.ROOT);
+        String container = container(args[3]);
+        if (container == null) {
+            return "Контейнер: inv, ender или self.";
+        }
+        int slot = Integer.parseInt(args[4]);
+        if (!slotAllowed(container, slot)) {
+            return "Нет такого слота.";
+        }
+        if (mode.equals("pick")) {
+            return Vitals.pick(admin, args[2], container, slot, args.length > 5 && args[5].equalsIgnoreCase("half"));
+        }
+        if (mode.equals("place")) {
+            return Vitals.place(admin, args[2], container, slot, args.length > 5 && args[5].equalsIgnoreCase("one"));
+        }
+        if (mode.equals("shift")) {
+            if (args.length < 6) {
+                return "Использование: /exfa:vital drag shift <игрок> <откуда> <слот> <куда>";
+            }
+            String to = container(args[5]);
+            if (to == null) {
+                return "Куда: inv, ender или self.";
+            }
+            return Vitals.shift(admin, args[2], container, slot, to);
+        }
+        return "Режим drag: pick, place или shift.";
+    }
+
+    private static String metaCommand(Player admin, String[] args) {
+        if (args.length < 5) {
+            return "Использование: /exfa:vital meta <игрок> inv|ender|self <слот> name|lore|snbt <текст>";
+        }
+        String container = container(args[2]);
+        if (container == null) {
+            return "Контейнер: inv, ender или self.";
+        }
+        int slot = Integer.parseInt(args[3]);
+        if (!slotAllowed(container, slot)) {
+            return "Нет такого слота.";
+        }
+        String value = args.length < 6 ? "~" : String.join(" ", java.util.Arrays.copyOfRange(args, 5, args.length));
+        return Vitals.meta(admin, args[1], container, slot, args[4].toLowerCase(Locale.ROOT), value);
+    }
+
+    private static String attrCommand(String[] args) {
+        if (args.length < 3) {
+            return "Использование: /exfa:vital attr <игрок> <атрибут> <значение|reset>";
+        }
+        if (args.length >= 4 && args[3].equalsIgnoreCase("reset")) {
+            return eachNick(args[1], nick -> Vitals.attribute(nick, args[2], 0.0D, true));
+        }
+        if (args.length < 4) {
+            return "Использование: /exfa:vital attr <ники> <атрибут> <значение|reset>";
+        }
+        return eachNick(args[1], nick -> Vitals.attribute(nick, args[2], Double.parseDouble(args[3]), false));
+    }
+
+    private static String container(String raw) {
+        if (raw.equalsIgnoreCase("inv") || raw.equalsIgnoreCase("ender") || raw.equalsIgnoreCase("self")
+                || raw.equalsIgnoreCase("selfender") || raw.equalsIgnoreCase("edit")) {
+            return raw.toLowerCase(Locale.ROOT);
+        }
+        return null;
+    }
+
+    private static boolean slotAllowed(String container, int slot) {
+        if ("edit".equals(container)) {
+            return slot == 0;
+        }
+        int limit = "ender".equals(container) || "selfender".equals(container) ? 26 : 40;
+        return slot >= 0 && slot <= limit;
+    }
+
     private boolean stun(Player admin, String[] args) {
-        Player target = args.length == 0 ? admin : need(admin, args[0]);
-        if (target == null) {
+        return live(admin, args, "stun", target -> {
+            boolean frozen = plugin.toggleStun(target);
+            admin.sendMessage(target.getName() + (frozen ? " заморожен." : " снова может ходить."));
+            if (!target.equals(admin)) {
+                target.sendMessage(frozen ? "Вас заморозили." : "Вас разморозили.");
+            }
+        });
+    }
+
+    private boolean sendServer(Player admin, String[] args) {
+        if (args.length < 2) {
+            admin.sendMessage("Использование: /exfa:server <ники> <сервер>");
             return true;
         }
-        boolean frozen = plugin.toggleStun(target);
-        admin.sendMessage(target.getName() + (frozen ? " заморожен." : " снова может ходить."));
-        if (!target.equals(admin)) {
-            target.sendMessage(frozen ? "Вас заморозили." : "Вас разморозили.");
+        String server = args[1];
+        for (String name : names(args[0])) {
+            plugin.connect(admin, name, server);
+            admin.sendMessage(name + " отправлен на " + server);
         }
         return true;
+    }
+
+    private boolean live(Player admin, String[] args, String queued, java.util.function.Consumer<Player> effect) {
+        if (args.length == 0) {
+            effect.accept(admin);
+            return true;
+        }
+        for (String name : names(args[0])) {
+            Player target = Bukkit.getPlayerExact(name);
+            if (target == null) {
+                plugin.defer(name, queued);
+                admin.sendMessage(name + " не в сети. Применится при входе.");
+                continue;
+            }
+            effect.accept(target);
+        }
+        return true;
+    }
+
+    public void applyLater(Player player) {
+        java.util.List<String> actions = plugin.takeDeferred(player.getName());
+        if (actions.isEmpty()) {
+            return;
+        }
+        for (String action : actions) {
+            try {
+                applyOne(player, action);
+            } catch (RuntimeException exception) {
+                plugin.getLogger().warning("Deferred action failed for " + player.getName() + ": " + exception.getMessage());
+            }
+        }
+        player.sendMessage("К вам применены отложенные действия администратора.");
+    }
+
+    private void applyOne(Player player, String action) {
+        if ("heal".equals(action)) {
+            player.setHealth(player.getMaxHealth());
+            player.setFireTicks(0);
+            player.setFoodLevel(20);
+        } else if ("feed".equals(action)) {
+            player.setFoodLevel(20);
+            player.setSaturation(20f);
+        } else if ("god".equals(action)) {
+            player.setInvulnerable(!player.isInvulnerable());
+        } else if ("fly".equals(action)) {
+            boolean allow = !player.getAllowFlight();
+            player.setAllowFlight(allow);
+            player.setFlying(allow);
+        } else if ("vanish".equals(action)) {
+            plugin.toggleVanish(player);
+        } else if ("stun".equals(action)) {
+            plugin.toggleStun(player);
+        } else if (action.startsWith("speed walk ")) {
+            player.setWalkSpeed(Math.min(1f, 0.2f * parseSpeed(action.substring(11))));
+        } else if (action.startsWith("speed fly ")) {
+            player.setFlySpeed(Math.min(1f, parseSpeed(action.substring(10)) / 10f));
+        } else if (action.startsWith("kick ")) {
+            player.kickPlayer(action.substring(5));
+        } else if (action.startsWith("warp ")) {
+            Location location = plugin.warp(action.substring(5));
+            if (location != null) {
+                player.teleport(location);
+            }
+        } else if (action.startsWith("server ")) {
+            plugin.connect(player, player.getName(), action.substring(7).trim());
+        } else if (action.startsWith("mute ")) {
+            String[] parts = action.substring(5).split(" ", 2);
+            long until = Long.parseLong(parts[0]);
+            plugin.setMute(player.getUniqueId(), until);
+        } else if (action.startsWith("warn ")) {
+            plugin.addWarn(player.getUniqueId(), "EXFA", action.substring(5));
+        }
+    }
+
+    private static int parseSpeed(String raw) {
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (NumberFormatException exception) {
+            return 1;
+        }
+    }
+
+    private static java.util.List<String> names(String raw) {
+        java.util.List<String> list = new ArrayList<>();
+        if (raw == null || raw.isBlank()) {
+            return list;
+        }
+        for (String part : raw.split(",")) {
+            String name = part.trim();
+            if (!name.isEmpty()) {
+                list.add(name);
+            }
+        }
+        return list;
     }
 
     private Player need(Player admin, String name) {
