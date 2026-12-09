@@ -36,6 +36,11 @@ public final class Vitals {
         }
     }
 
+    public static double maxHealth(Player player) {
+        AttributeInstance max = player.getAttribute(Attribute.MAX_HEALTH);
+        return max == null ? 20.0D : max.getValue();
+    }
+
     public static String health(String name, double hearts, double maxHearts) {
         hearts = Math.max(0.0D, hearts);
         maxHearts = Math.max(1.0D, maxHearts);
@@ -46,10 +51,10 @@ public final class Vitals {
         if (online != null) {
             AttributeInstance max = online.getAttribute(Attribute.MAX_HEALTH);
             if (max != null) {
-                double extra = online.getMaxHealth() - max.getBaseValue();
+                double extra = maxHealth(online) - max.getBaseValue();
                 max.setBaseValue(Math.max(1.0D, maxHearts * 2.0D - extra));
             }
-            online.setHealth(Math.min(hearts * 2.0D, online.getMaxHealth()));
+            online.setHealth(Math.min(hearts * 2.0D, maxHealth(online)));
             return "Сердца " + name + ": " + trim(hearts) + " / " + trim(maxHearts);
         }
         double currentHearts = hearts;
@@ -106,7 +111,7 @@ public final class Vitals {
         int duration = infinite ? PotionEffect.INFINITE_DURATION : Math.max(1, seconds) * 20;
         Player online = Bukkit.getPlayerExact(name);
         if (online != null) {
-            online.addPotionEffect(new PotionEffect(type, duration, amplifier, false, true, true), true);
+            online.addPotionEffect(new PotionEffect(type, duration, amplifier, false, true, true));
             return "Эффект " + id + " выдан " + name;
         }
         return offline(name, view -> {
@@ -168,7 +173,7 @@ public final class Vitals {
         StringBuilder text = new StringBuilder("ok\n");
         text.append("name ").append(player.getName()).append('\n');
         text.append("hearts ").append(trim(player.getHealth() / 2.0D)).append('\n');
-        text.append("max ").append(trim(player.getMaxHealth() / 2.0D)).append('\n');
+        text.append("max ").append(trim(maxHealth(player) / 2.0D)).append('\n');
         text.append("food ").append(player.getFoodLevel()).append('\n');
         AttributeInstance armor = player.getAttribute(Attribute.ARMOR);
         text.append("armor ").append(armor == null ? 0 : (int) Math.round(armor.getValue())).append('\n');

@@ -16,12 +16,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class BrowserManager {
-    private static final Logger LOGGER = LoggerFactory.getLogger("vedamirs_browser");
+    private static final Logger LOGGER = LoggerFactory.getLogger("exfa");
 
     private final BrowserNavigation navigation;
     private final Consumer<String> loadError;
     private final Runnable loadSucceeded;
     private GrapheneWebViewWidget widget;
+    @SuppressWarnings("unused") // keep subscription rooted so Graphene does not drop the listener
     private GrapheneSubscription loadSubscription;
     private String startupError;
 
@@ -63,7 +64,7 @@ public final class BrowserManager {
             return widget;
         } catch (RuntimeException exception) {
             startupError = exception.getMessage();
-            LOGGER.warn("Failed to open the Vedamirs browser", exception);
+            LOGGER.warn("Failed to open the EXFA browser", exception);
             return null;
         }
     }

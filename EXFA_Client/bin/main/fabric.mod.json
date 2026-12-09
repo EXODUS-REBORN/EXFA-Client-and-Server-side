@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "exfa",
+  "version": "${version}",
+  "name": "EXFA Client",
+  "description": "Admin panel, browser and login notices. The Paper plugin works without this mod.",
+  "authors": ["LZXT_Xiao"],
+  "environment": "client",
+  "entrypoints": {
+    "client": ["ru.vedamirs.exfa.ExfaClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": ">=0.141.6",
+    "grapheneui": ">=2.4.0"
+  },
+  "suggests": {
+    "xaerominimap": "*",
+    "xaeroworldmap": "*",
+    "journeymap": "*"
+  },
+  "jars": [
+    {
+      "file": "META-INF/jars/graphene-2.4.0-fabric-1.21.11.jar"
+    }
+  ]
+}

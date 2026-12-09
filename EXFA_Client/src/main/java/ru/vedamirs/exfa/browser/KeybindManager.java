@@ -58,7 +58,7 @@ public final class KeybindManager {
     private static final class MenuKeyMapping extends KeyMapping {
         private MenuKeyMapping() {
             super(
-                    "key.vedamirs_browser.open",
+                    "key.exfa.open",
                     InputConstants.Type.KEYSYM,
                     GLFW.GLFW_KEY_RIGHT_SHIFT,
                     CATEGORY

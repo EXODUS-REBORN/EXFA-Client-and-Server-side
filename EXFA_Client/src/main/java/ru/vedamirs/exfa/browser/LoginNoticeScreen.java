@@ -9,7 +9,7 @@ import org.lwjgl.glfw.GLFW;
 
 public final class LoginNoticeScreen extends Screen {
     public LoginNoticeScreen() {
-        super(Component.translatable("notice.vedamirs_browser.title"));
+        super(Component.translatable("notice.exfa.title"));
     }
 
     @Override

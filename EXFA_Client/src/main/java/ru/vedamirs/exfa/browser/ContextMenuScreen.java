@@ -30,20 +30,20 @@ public final class ContextMenuScreen extends Screen {
     private int menuRadius = 150;
 
     private ContextMenuScreen(Minecraft minecraft, Screen parent) {
-        super(Component.translatable("menu.vedamirs_browser.title"));
+        super(Component.translatable("menu.exfa.title"));
         this.parent = parent;
         this.target = PlayerTargetManager.resolve(minecraft);
         if (target != null) {
             Component profile = Component.translatable(target.self()
-                    ? "menu.vedamirs_browser.profile.self"
-                    : "menu.vedamirs_browser.profile");
+                    ? "menu.exfa.profile.self"
+                    : "menu.exfa.profile");
             Component nick = Component.literal(target.name());
             entries.add(new Entry(profile, nick, PlayerPageResolver.profile(target.uuid()), true, null, false));
             entries.add(new Entry(
                     Component.translatable(target.self()
-                            ? "menu.vedamirs_browser.inventory.game.self"
-                            : "menu.vedamirs_browser.inventory.game"),
-                    Component.translatable("menu.vedamirs_browser.inventory.game.hint"),
+                            ? "menu.exfa.inventory.game.self"
+                            : "menu.exfa.inventory.game"),
+                    Component.translatable("menu.exfa.inventory.game.hint"),
                     null,
                     true,
                     "invsee " + target.name(),
@@ -51,8 +51,8 @@ public final class ContextMenuScreen extends Screen {
             ));
             entries.add(new Entry(
                     Component.translatable(target.self()
-                            ? "menu.vedamirs_browser.inventory.site.self"
-                            : "menu.vedamirs_browser.inventory.site"),
+                            ? "menu.exfa.inventory.site.self"
+                            : "menu.exfa.inventory.site"),
                     nick,
                     PlayerPageResolver.inventory(target.uuid()),
                     true,
@@ -60,11 +60,11 @@ public final class ContextMenuScreen extends Screen {
                     false
             ));
             Component subject = target.self()
-                    ? Component.translatable("menu.vedamirs_browser.gamemode.self")
+                    ? Component.translatable("menu.exfa.gamemode.self")
                     : Component.literal(target.name());
             String modeTarget = target.self() ? "" : " " + target.name();
             entries.add(new Entry(
-                    Component.translatable("menu.vedamirs_browser.gamemode.survival"),
+                    Component.translatable("menu.exfa.gamemode.survival"),
                     subject,
                     null,
                     false,
@@ -72,7 +72,7 @@ public final class ContextMenuScreen extends Screen {
                     false
             ));
             entries.add(new Entry(
-                    Component.translatable("menu.vedamirs_browser.gamemode.creative"),
+                    Component.translatable("menu.exfa.gamemode.creative"),
                     subject,
                     null,
                     false,
@@ -80,7 +80,7 @@ public final class ContextMenuScreen extends Screen {
                     false
             ));
             entries.add(new Entry(
-                    Component.translatable("menu.vedamirs_browser.gamemode.spectator"),
+                    Component.translatable("menu.exfa.gamemode.spectator"),
                     subject,
                     null,
                     false,
@@ -97,16 +97,16 @@ public final class ContextMenuScreen extends Screen {
                 false
         ));
         entries.add(new Entry(
-                Component.translatable("menu.vedamirs_browser.panel"),
-                Component.translatable("menu.vedamirs_browser.panel.hint"),
+                Component.translatable("menu.exfa.panel"),
+                Component.translatable("menu.exfa.panel.hint"),
                 null,
                 false,
                 null,
                 true
         ));
         entries.add(new Entry(
-                Component.translatable("menu.vedamirs_browser.home"),
-                Component.translatable("menu.vedamirs_browser.home.subtitle"),
+                Component.translatable("menu.exfa.home"),
+                Component.translatable("menu.exfa.home.subtitle"),
                 PlayerPageResolver.home(),
                 false,
                 null,
@@ -290,12 +290,12 @@ public final class ContextMenuScreen extends Screen {
 
     private Component hubLabel() {
         if (target == null) {
-            return Component.translatable("menu.vedamirs_browser.no_player");
+            return Component.translatable("menu.exfa.no_player");
         }
         if (target.self()) {
-            return Component.translatable("menu.vedamirs_browser.you", target.name());
+            return Component.translatable("menu.exfa.you", target.name());
         }
-        return Component.translatable("menu.vedamirs_browser.target", target.name());
+        return Component.translatable("menu.exfa.target", target.name());
     }
 
     private int wheelInk(int color) {

@@ -1,7 +1,6 @@
 package ru.vedamirs.exfa.browser;
 
 import com.mojang.authlib.GameProfile;
-import java.util.UUID;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -16,7 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class PlayerTargetManager {
-    private static final Logger LOGGER = LoggerFactory.getLogger("vedamirs_browser");
+    private static final Logger LOGGER = LoggerFactory.getLogger("exfa");
 
     private PlayerTargetManager() {
     }
@@ -56,7 +55,7 @@ public final class PlayerTargetManager {
             return eyeHit.target();
         }
 
-        LOGGER.info("Vedamirs crosshair did not hit another player; opening {}", selfProfile.name());
+        LOGGER.info("EXFA crosshair did not hit another player; opening {}", selfProfile.name());
         return new PlayerTarget(displayName(selfProfile), selfProfile.id(), true, self.getSkin());
     }
 
@@ -100,7 +99,7 @@ public final class PlayerTargetManager {
         }
         if (best != null) {
             LOGGER.info(
-                    "Vedamirs crosshair hit {} ({}) at {} blocks; other players loaded: {}",
+                    "EXFA crosshair hit {} ({}) at {} blocks; other players loaded: {}",
                     best.target().name(),
                     best.target().uuid(),
                     String.format(java.util.Locale.ROOT, "%.1f", best.distance()),

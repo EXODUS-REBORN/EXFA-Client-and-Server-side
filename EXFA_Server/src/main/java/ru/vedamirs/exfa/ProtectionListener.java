@@ -7,10 +7,12 @@ import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.player.PlayerToggleFlightEvent;
 import org.bukkit.event.vehicle.VehicleEnterEvent;
 
 public final class ProtectionListener implements Listener {
@@ -33,6 +35,27 @@ public final class ProtectionListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         plugin.clearStun(event.getPlayer());
+        plugin.clearNoclip(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onDamage(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player player) || !plugin.noclip(player)) {
+            return;
+        }
+        EntityDamageEvent.DamageCause cause = event.getCause();
+        if (cause == EntityDamageEvent.DamageCause.SUFFOCATION
+                || cause == EntityDamageEvent.DamageCause.FALL
+                || cause == EntityDamageEvent.DamageCause.FLY_INTO_WALL) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onToggleFlight(PlayerToggleFlightEvent event) {
+        if (!event.isFlying() && plugin.noclip(event.getPlayer())) {
+            plugin.clearNoclip(event.getPlayer());
+        }
     }
 
     @EventHandler
@@ -76,7 +99,6 @@ public final class ProtectionListener implements Listener {
         }
         PlayerTeleportEvent.TeleportCause cause = event.getCause();
         if (cause == PlayerTeleportEvent.TeleportCause.ENDER_PEARL
-                || cause == PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT
                 || cause == PlayerTeleportEvent.TeleportCause.CONSUMABLE_EFFECT) {
             event.setCancelled(true);
         }

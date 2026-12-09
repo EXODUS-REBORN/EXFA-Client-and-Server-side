@@ -435,10 +435,11 @@ public final class Link implements PluginMessageListener {
                 text.append('\n');
             }
             if (!home.equalsIgnoreCase(here())) {
-                sendWarp(carrier, home, nick, key);
-                if (carrier != null) {
+                Player sender = carrier;
+                sendWarp(sender, home, nick, key);
+                if (sender != null) {
                     String who = nick;
-                    Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.connect(carrier, who, home), 20L);
+                    Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.connect(sender, who, home), 20L);
                 }
                 text.append(nick).append(" сначала на ").append(home).append(", затем варп ").append(key);
                 continue;
@@ -657,7 +658,7 @@ public final class Link implements PluginMessageListener {
 
     private static String heal(String name) {
         Player player = must(name);
-        player.setHealth(player.getMaxHealth());
+        player.setHealth(Vitals.maxHealth(player));
         player.setFireTicks(0);
         player.setFoodLevel(20);
         return player.getName() + " вылечен.";
@@ -676,17 +677,20 @@ public final class Link implements PluginMessageListener {
         return player.getName() + (player.isInvulnerable() ? " бессмертен." : " снова смертен.");
     }
 
-    private static String fly(String name) {
+    private String fly(String name) {
         Player player = must(name);
         boolean allow = !player.getAllowFlight();
         player.setAllowFlight(allow);
         player.setFlying(allow);
+        if (!allow) {
+            plugin.clearNoclip(player);
+        }
         return player.getName() + (allow ? " может летать." : " больше не летает.");
     }
 
     private static String kick(String name, String reason) {
         Player player = must(name);
-        player.kickPlayer(reason.isBlank() ? "кик" : reason);
+        player.kick(net.kyori.adventure.text.Component.text(reason.isBlank() ? "кик" : reason));
         return player.getName() + " кикнут.";
     }
 

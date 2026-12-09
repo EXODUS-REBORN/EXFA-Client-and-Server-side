@@ -203,7 +203,6 @@ public final class VectorGraphics {
         Matcher rects = Pattern.compile("<rect\\b([^>]*)/?>").matcher(source);
         while (rects.find()) {
             String tag = rects.group(1);
-            float rx = attr(tag, "rx");
             strokeRect(
                     graphics,
                     mapX(attr(tag, "x"), originX, scaleX, boxX),

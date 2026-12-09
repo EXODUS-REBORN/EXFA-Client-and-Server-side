@@ -8,9 +8,17 @@ import java.util.Locale;
 import java.util.Map;
 
 public final class ListedPlayers {
-    public record Person(String name, boolean online, String server) {
+    public record Person(String name, boolean online, String server, Double x, Double y, Double z) {
         public Person(String name, boolean online) {
-            this(name, online, "");
+            this(name, online, "", null, null, null);
+        }
+
+        public Person(String name, boolean online, String server) {
+            this(name, online, server, null, null, null);
+        }
+
+        public Person withPos(double x, double y, double z) {
+            return new Person(name, online, server, x, y, z);
         }
     }
 
@@ -57,6 +65,22 @@ public final class ListedPlayers {
         }
         people = sort(byName);
         loaded = true;
+    }
+
+    public static void applyPositions(Map<String, double[]> positions) {
+        if (positions == null || positions.isEmpty()) {
+            return;
+        }
+        Map<String, Person> byName = new LinkedHashMap<>();
+        for (Person person : people) {
+            double[] pos = positions.get(key(person.name));
+            if (pos != null) {
+                byName.put(key(person.name), person.withPos(pos[0], pos[1], pos[2]));
+            } else {
+                byName.put(key(person.name), person);
+            }
+        }
+        people = sort(byName);
     }
 
     public static List<Person> get() {

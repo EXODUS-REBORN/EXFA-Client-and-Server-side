@@ -83,7 +83,7 @@ public final class PlayerListChannel implements PluginMessageListener {
                 }
                 mergeOnline(people);
                 mergeRemote(people);
-                List<String> warps = new ArrayList<>(plugin.warps());
+                List<String> warps = new ArrayList<>(plugin.warpPayload());
                 warps.sort(String.CASE_INSENSITIVE_ORDER);
                 try {
                     player.sendPluginMessage(plugin, CHANNEL, encode(people, warps, plugin.link().here()));
@@ -134,12 +134,21 @@ public final class PlayerListChannel implements PluginMessageListener {
                 if (person.name.equalsIgnoreCase(online.getName())) {
                     person.online = true;
                     person.server = here;
+                    person.x = online.getLocation().getX();
+                    person.y = online.getLocation().getY();
+                    person.z = online.getLocation().getZ();
+                    person.hasPos = true;
                     known = true;
                     break;
                 }
             }
             if (!known) {
-                people.add(new NamedPlayer(online.getName(), true, here));
+                NamedPlayer created = new NamedPlayer(online.getName(), true, here);
+                created.x = online.getLocation().getX();
+                created.y = online.getLocation().getY();
+                created.z = online.getLocation().getZ();
+                created.hasPos = true;
+                people.add(created);
             }
         }
         people.sort(Comparator
@@ -207,6 +216,22 @@ public final class PlayerListChannel implements PluginMessageListener {
                 out.writeUTF(warps.get(i));
             }
             out.writeUTF(here == null ? "" : here);
+            int positions = 0;
+            for (NamedPlayer person : people) {
+                if (person.hasPos) {
+                    positions++;
+                }
+            }
+            out.writeInt(positions);
+            for (NamedPlayer person : people) {
+                if (!person.hasPos) {
+                    continue;
+                }
+                out.writeUTF(person.name);
+                out.writeDouble(person.x);
+                out.writeDouble(person.y);
+                out.writeDouble(person.z);
+            }
             return bytes.toByteArray();
         } catch (IOException exception) {
             return new byte[] {0, 0, 0, 0};
@@ -217,6 +242,10 @@ public final class PlayerListChannel implements PluginMessageListener {
         private final String name;
         private boolean online;
         private String server;
+        private boolean hasPos;
+        private double x;
+        private double y;
+        private double z;
 
         private NamedPlayer(String name, boolean online, String server) {
             this.name = name;

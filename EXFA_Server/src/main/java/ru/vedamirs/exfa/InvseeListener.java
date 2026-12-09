@@ -2,6 +2,7 @@ package ru.vedamirs.exfa;
 
 import java.io.IOException;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -25,7 +26,7 @@ public final class InvseeListener implements Listener {
 
     public static void open(ExfaPlugin plugin, Player admin, Player target) {
         Holder holder = new Holder(target);
-        Inventory inventory = Bukkit.createInventory(holder, 54, "Инвентарь " + target.getName());
+        Inventory inventory = Bukkit.createInventory(holder, 54, Component.text("Инвентарь " + target.getName()));
         holder.inventory = inventory;
         fill(target, inventory);
         admin.openInventory(inventory);
@@ -33,7 +34,7 @@ public final class InvseeListener implements Listener {
 
     public static void openOffline(ExfaPlugin plugin, Player admin, OfflineItems.FileView view) {
         Holder holder = new Holder(view, false);
-        Inventory inventory = Bukkit.createInventory(holder, 54, "Инвентарь " + name(view));
+        Inventory inventory = Bukkit.createInventory(holder, 54, Component.text("Инвентарь " + name(view)));
         holder.inventory = inventory;
         ItemStack[] contents = view.contents();
         for (int slot = 0; slot < 27; slot++) {
@@ -53,7 +54,7 @@ public final class InvseeListener implements Listener {
 
     public static void openOfflineEnder(ExfaPlugin plugin, Player admin, OfflineItems.FileView view) {
         Holder holder = new Holder(view, true);
-        Inventory inventory = Bukkit.createInventory(holder, 27, "Эндер " + name(view));
+        Inventory inventory = Bukkit.createInventory(holder, 27, Component.text("Эндер " + name(view)));
         holder.inventory = inventory;
         ItemStack[] ender = view.ender();
         for (int slot = 0; slot < 27; slot++) {

@@ -1,5 +1,7 @@
 package ru.vedamirs.exfa;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.time.Instant;
@@ -12,20 +14,25 @@ import java.util.UUID;
 import org.bukkit.command.Command;
 import org.bukkit.command.SimpleCommandMap;
 import java.util.concurrent.ConcurrentHashMap;
-import org.bukkit.BanList;
+import com.destroystokyo.paper.profile.PlayerProfile;
+import io.papermc.paper.ban.BanListType;
+import net.kyori.adventure.text.Component;
+import org.bukkit.BanEntry;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.ban.ProfileBanList;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class ExfaPlugin extends JavaPlugin {
-    public static final String VERSION = "1.1.16";
+    public static final String VERSION = "1.1.20";
     private final Map<UUID, Location> backs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> mutes = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> vanished = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> spies = new ConcurrentHashMap<>();
     private final java.util.Set<UUID> stunned = ConcurrentHashMap.newKeySet();
+    private final java.util.Set<UUID> noclip = ConcurrentHashMap.newKeySet();
     private Records records;
     private ExfaCommands commands;
     private Link link;
@@ -53,8 +60,8 @@ public final class ExfaPlugin extends JavaPlugin {
         InvseeListener inventory = new InvseeListener(this);
         ProtectionListener protection = new ProtectionListener(this);
         for (String name : List.of(
-                "exfa", "tp", "tphere", "back", "invsee", "endersee", "heal", "feed", "god", "fly",
-                "speed", "give", "kick", "spectate", "mute", "unmute", "spy", "warn", "warns", "unwarn", "tempban", "ban", "unban", "vanish", "stun", "warp", "vital", "historychat", "achat", "core", "server", "at")) {
+                "exfa", "tp", "tphere", "back", "invsee", "endersee", "heal", "feed", "god", "fly", "noclip",
+                "speed", "give", "kick", "spectate", "mute", "unmute", "spy", "warn", "warns", "unwarn", "tempban", "ban", "unban", "vanish", "stun", "warp", "vital", "effect", "attribute", "tppos", "asktp", "historychat", "achat", "core", "server", "at")) {
             if (getCommand(name) == null) {
                 continue;
             }
@@ -72,6 +79,9 @@ public final class ExfaPlugin extends JavaPlugin {
         getServer().getMessenger().registerOutgoingPluginChannel(this, "bungeecord:main");
         getServer().getMessenger().registerOutgoingPluginChannel(this, "exfa:move");
         getServer().getMessenger().registerOutgoingPluginChannel(this, "exfa:link");
+        getServer().getMessenger().registerOutgoingPluginChannel(this, "exfa:noclip");
+        getServer().getMessenger().registerOutgoingPluginChannel(this, "exfa:asktp");
+        getServer().getScheduler().runTaskTimer(this, this::tickNoclip, 1L, 1L);
         hideShortCommands();
         getServer().getOnlinePlayers().forEach(this::hideVanishedFrom);
     }
@@ -207,6 +217,88 @@ public final class ExfaPlugin extends JavaPlugin {
 
     public boolean vanished(Player player) {
         return vanished.getOrDefault(player.getUniqueId(), false);
+    }
+
+    public boolean noclip(Player player) {
+        return noclip.contains(player.getUniqueId());
+    }
+
+    public boolean toggleNoclip(Player player) {
+        boolean enabled = !noclip(player);
+        setNoclip(player, enabled);
+        return enabled;
+    }
+
+    public void setNoclip(Player player, boolean enabled) {
+        if (enabled) {
+            if (!player.getAllowFlight()) {
+                player.setAllowFlight(true);
+            }
+            player.setFlying(true);
+            noclip.add(player.getUniqueId());
+        } else {
+            noclip.remove(player.getUniqueId());
+        }
+        applyNoPhysics(player, enabled);
+        sendNoclip(player, enabled);
+    }
+
+    public void clearNoclip(Player player) {
+        if (!noclip(player)) {
+            return;
+        }
+        setNoclip(player, false);
+    }
+
+    private void tickNoclip() {
+        for (UUID id : java.util.Set.copyOf(noclip)) {
+            Player player = Bukkit.getPlayer(id);
+            if (player == null || !player.isOnline()) {
+                noclip.remove(id);
+                continue;
+            }
+            if (!player.getAllowFlight()) {
+                clearNoclip(player);
+                continue;
+            }
+            if (!player.isFlying()) {
+                player.setFlying(true);
+            }
+            applyNoPhysics(player, true);
+        }
+    }
+
+    private static void applyNoPhysics(Player player, boolean enabled) {
+        player.setNoPhysics(enabled);
+        player.setCollidable(!enabled);
+        player.setFlyingFallDamage(enabled
+                ? net.kyori.adventure.util.TriState.FALSE
+                : net.kyori.adventure.util.TriState.NOT_SET);
+    }
+
+    private void sendNoclip(Player player, boolean enabled) {
+        try {
+            ByteArrayOutputStream raw = new ByteArrayOutputStream();
+            try (DataOutputStream out = new DataOutputStream(raw)) {
+                out.writeBoolean(enabled);
+            }
+            player.sendPluginMessage(this, "exfa:noclip", raw.toByteArray());
+        } catch (IOException ignored) {
+        }
+    }
+
+    public void askTp(Player admin, double x, double y, double z, String world) {
+        try {
+            ByteArrayOutputStream raw = new ByteArrayOutputStream();
+            try (DataOutputStream out = new DataOutputStream(raw)) {
+                out.writeDouble(x);
+                out.writeDouble(y);
+                out.writeDouble(z);
+                out.writeUTF(world == null ? "" : world);
+            }
+            admin.sendPluginMessage(this, "exfa:asktp", raw.toByteArray());
+        } catch (IOException ignored) {
+        }
     }
 
     public void hideVanishedFrom(Player joiner) {
@@ -384,6 +476,25 @@ public final class ExfaPlugin extends JavaPlugin {
         return names;
     }
 
+    public List<String> warpPayload() {
+        if (data.getConfigurationSection("warps") == null) {
+            return List.of();
+        }
+        String here = link == null ? serverName() : link.here();
+        List<String> rows = new ArrayList<>();
+        for (String name : data.getConfigurationSection("warps").getKeys(false)) {
+            String path = "warps." + name;
+            String home = data.getString(path + ".server", here);
+            String label = home.equalsIgnoreCase(here) ? name : name + "@" + home;
+            rows.add(label + "|" + home + "|" + data.getString(path + ".world", "")
+                    + "|" + data.getDouble(path + ".x")
+                    + "|" + data.getDouble(path + ".y")
+                    + "|" + data.getDouble(path + ".z"));
+        }
+        rows.sort(String.CASE_INSENSITIVE_ORDER);
+        return rows;
+    }
+
     public org.bukkit.configuration.file.YamlConfiguration storedData() {
         return data;
     }
@@ -438,9 +549,10 @@ public final class ExfaPlugin extends JavaPlugin {
 
     public String feedPunish(String name) {
         StringBuilder text = new StringBuilder("list punish\n");
-        BanList bans = Bukkit.getBanList(BanList.Type.NAME);
-        if (bans.isBanned(name)) {
-            var entry = bans.getBanEntry(name);
+        ProfileBanList bans = Bukkit.getBanList(BanListType.PROFILE);
+        PlayerProfile profile = profileOf(name);
+        if (bans.isBanned(profile)) {
+            BanEntry<PlayerProfile> entry = bans.getBanEntry(profile);
             String reason = entry == null || entry.getReason() == null ? "" : entry.getReason();
             text.append("ban|").append(reason.replace('\n', ' ')).append('\n');
         }
@@ -567,28 +679,43 @@ public final class ExfaPlugin extends JavaPlugin {
     }
 
     public void tempBan(String name, String source, String reason, Date expires) {
-        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, expires, source);
+        ProfileBanList bans = Bukkit.getBanList(BanListType.PROFILE);
+        bans.addBan(profileOf(name), reason, expires, source);
         Player online = Bukkit.getPlayerExact(name);
         if (online != null) {
-            online.kickPlayer(reason);
+            online.kick(Component.text(reason));
         }
     }
 
     public void ban(String name, String source, String reason) {
-        Bukkit.getBanList(BanList.Type.NAME).addBan(name, reason, null, source);
+        ProfileBanList bans = Bukkit.getBanList(BanListType.PROFILE);
+        bans.addBan(profileOf(name), reason, (Date) null, source);
         Player online = Bukkit.getPlayerExact(name);
         if (online != null) {
-            online.kickPlayer(reason);
+            online.kick(Component.text(reason));
         }
     }
 
     public boolean unban(String name) {
-        BanList bans = Bukkit.getBanList(BanList.Type.NAME);
-        if (!bans.isBanned(name)) {
+        ProfileBanList bans = Bukkit.getBanList(BanListType.PROFILE);
+        PlayerProfile profile = profileOf(name);
+        if (!bans.isBanned(profile)) {
             return false;
         }
-        bans.pardon(name);
+        bans.pardon(profile);
         return true;
+    }
+
+    private static PlayerProfile profileOf(String name) {
+        Player online = Bukkit.getPlayerExact(name);
+        if (online != null) {
+            return online.getPlayerProfile();
+        }
+        UUID id = OfflineItems.findId(name);
+        if (id != null) {
+            return Bukkit.createProfile(id, name);
+        }
+        return Bukkit.createProfile(name);
     }
 
     private void loadMutes() {
@@ -614,9 +741,9 @@ public final class ExfaPlugin extends JavaPlugin {
         }
         Map<String, Command> known = commands.getKnownCommands();
         for (String name : List.of(
-                "tp", "tphere", "back", "heal", "feed", "god", "fly", "speed", "vanish", "server", "at",
+                "tp", "tphere", "back", "heal", "feed", "god", "fly", "noclip", "speed", "vanish", "server", "at",
                 "invsee", "endersee", "mute", "unmute", "spy", "warn", "warns", "tempban",
-                "warp", "stun", "ban", "unban", "give", "kick", "spectate", "vital", "historychat", "achat", "core", "unwarn")) {
+                "warp", "stun", "ban", "unban", "give", "kick", "spectate", "vital", "effect", "attribute", "tppos", "asktp", "historychat", "achat", "core", "unwarn")) {
             Command namespaced = known.get("exfa:" + name);
             if (namespaced != null && namespaced == known.get(name)) {
                 known.remove(name);

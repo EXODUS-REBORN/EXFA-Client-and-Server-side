@@ -2,7 +2,7 @@ name: EXFA
 version: ${version}
 main: ru.vedamirs.exfa.ExfaPlugin
 api-version: "1.21"
-author: Vedamirs
+author: LZXT_Xiao
 description: Admin commands for Paper. The client mod is optional.
 softdepend: [LuckPerms, CoreProtect]
 libraries:
@@ -48,6 +48,26 @@ commands:
     description: Toggle flight
     permission: exfa.fly
     usage: /fly [player]
+  noclip:
+    description: Toggle noclip while flying
+    permission: exfa.noclip
+    usage: /exfa:noclip [players]
+  tppos:
+    description: Teleport players to coordinates
+    permission: exfa.tp
+    usage: /exfa:tppos <players> <x> <y> <z> [world]
+  asktp:
+    description: Ask client who to teleport to coordinates
+    permission: exfa.tp
+    usage: /exfa:asktp <x> <y> <z> [world]
+  effect:
+    description: Give several potion effects to several players
+    permission: exfa.vital
+    usage: /exfa:effect <players> <effects> <seconds...> <levels...>
+  attribute:
+    description: Set several attributes on several players
+    permission: exfa.vital
+    usage: /exfa:attribute <players> <attributes> <values...>
   speed:
     description: Set walk speed, or fly speed with /speed fly
     permission: exfa.speed
@@ -151,6 +171,7 @@ permissions:
       exfa.feed: true
       exfa.god: true
       exfa.fly: true
+      exfa.noclip: true
       exfa.speed: true
       exfa.give: true
       exfa.kick: true
@@ -189,6 +210,8 @@ permissions:
   exfa.god:
     default: op
   exfa.fly:
+    default: op
+  exfa.noclip:
     default: op
   exfa.speed:
     default: op

@@ -97,7 +97,6 @@ public final class ExfaScreen extends Screen {
     private int fontScroll;
     private int settingsScroll;
     private int listScroll;
-    private int actionScroll;
     private boolean onlineOnly = true;
     private boolean fontOpen;
     private int flowX;
@@ -124,6 +123,7 @@ public final class ExfaScreen extends Screen {
     private EditBox listBoxB;
     private int attrEdit = -1;
     private int adminPage;
+    private boolean adminStickBottom = true;
     private int refreshInspect;
     private int watch;
     private int barDrag = -1;
@@ -144,12 +144,8 @@ public final class ExfaScreen extends Screen {
     private int logPage;
     private int chatPage;
     private int logScroll;
-    private int attrScroll;
     private boolean chatLog;
-    private EditBox heartsNow;
     private EditBox heartsMax;
-    private EditBox foodBox;
-    private EditBox armorBox;
     private EditBox itemName;
     private EditBox itemLore;
     private EditBox itemSnbt;
@@ -170,7 +166,6 @@ public final class ExfaScreen extends Screen {
     private EditBox extra;
     private EditBox warp;
     private EditBox mass;
-    private int massScroll;
     private final Set<String> selected = new LinkedHashSet<>();
 
     public ExfaScreen(String suggested) {
@@ -682,7 +677,16 @@ public final class ExfaScreen extends Screen {
         }
         if ((page == Page.PLAYER || page == Page.PUNISH || page == Page.LOG || page == Page.ADMIN || page == Page.CORE) && overPlayerPage(mouseX, mouseY)) {
             if (page == Page.LOG || page == Page.ADMIN || page == Page.CORE) {
-                logScroll = Math.max(0, logScroll - (int) Math.signum(scrollY) * Math.max(rowH(), 16));
+                int step = Math.max(rowH(), 16);
+                logScroll = Math.max(0, logScroll - (int) Math.signum(scrollY) * step);
+                if (page == Page.ADMIN) {
+                    int top = oy(contentTop()) + su(rowH()) + ExfaText.lineHeight() + 10;
+                    int bottom = oy(panelHeight - pad() - rowH() - gap(6));
+                    int row = ExfaText.lineHeight() * 3 + 18;
+                    int maxScroll = Math.max(0, StaffFeed.lines().size() * row - Math.max(1, bottom - top));
+                    logScroll = Math.min(logScroll, maxScroll);
+                    adminStickBottom = logScroll >= maxScroll;
+                }
             } else {
                 playerScroll = Math.max(0, Math.min(maxPlayerScroll(), playerScroll - (int) Math.signum(scrollY) * Math.max(rowH(), 16)));
             }
@@ -841,16 +845,6 @@ public final class ExfaScreen extends Screen {
         apply.accept(list.get(index));
     }
 
-    private void changeWalk(int delta) {
-        walkSpeed = Math.max(1, Math.min(10, walkSpeed + delta));
-        rebuildWidgets();
-    }
-
-    private void changeFly(int delta) {
-        flySpeed = Math.max(1, Math.min(10, flySpeed + delta));
-        rebuildWidgets();
-    }
-
     private void changeBanAmount(int delta) {
         banAmount = Math.max(1, Math.min(99, banAmount + delta));
         rebuildWidgets();
@@ -895,8 +889,11 @@ public final class ExfaScreen extends Screen {
             if (next != Page.SETTINGS) {
                 fontOpen = false;
             }
-            actionScroll = 0;
             playerScroll = 0;
+            if (next == Page.ADMIN) {
+                adminStickBottom = true;
+                logScroll = 0;
+            }
             rebuildWidgets();
         }).selected(page == next);
     }
@@ -959,7 +956,7 @@ public final class ExfaScreen extends Screen {
             int face = Math.min(Math.max(8, row - 8), 20);
             drawHead(graphics, person.name(), x + 4, y + (row - face) / 2, face);
             String badge = person.server() == null || person.server().isBlank()
-                    ? (person.online() ? "онлайн" : "оффлайн")
+                    ? (person.online() ? (ListedPlayers.here().isBlank() ? "онлайн" : ListedPlayers.here()) : "оффлайн")
                     : person.server().split(",")[0];
             int badgeWidth = ExfaText.width(badge) + 12;
             int textX = x + face + 10;
@@ -1114,14 +1111,6 @@ public final class ExfaScreen extends Screen {
         return Math.max(0, visiblePeople().size() - listVisible());
     }
 
-    private int columnWidth() {
-        return Math.max(ClientSettings.fontSize(), (contentWidth() - gap(6) * 2) / 3);
-    }
-
-    private int columnX(int column) {
-        return contentLeft() + column * (columnWidth() + gap(6));
-    }
-
     private List<Command> actionCommands() {
         return List.of(
                 new Command("К нему", () -> run("tp " + name())),
@@ -1130,6 +1119,7 @@ public final class ExfaScreen extends Screen {
                 new Command("Накормить", () -> run("feed " + name())),
                 new Command("Бог", () -> run("god " + name())),
                 new Command("Полёт", () -> run("fly " + name())),
+                new Command("NoClip", () -> run("noclip " + name())),
                 new Command("Скрыть", () -> run("vanish " + name())),
                 new Command("Назад", () -> run("back"))
         );
@@ -1236,10 +1226,6 @@ public final class ExfaScreen extends Screen {
         int x = ox(railInnerX());
         int top = oy(listTop());
         return mouseX >= x && mouseX <= x + su(railInnerW()) && mouseY >= top && mouseY <= oy(panelHeight - pad());
-    }
-
-    private boolean overColumns(double mouseX, double mouseY) {
-        return overPlayerPage(mouseX, mouseY);
     }
 
     private boolean overPlayerPage(double mouseX, double mouseY) {
@@ -1573,17 +1559,6 @@ public final class ExfaScreen extends Screen {
             send("speed fly " + name() + " " + value);
             toast("Полёт " + value);
         }
-    }
-
-    private void drawSpeedRow(GuiGraphics graphics, int designY, String label) {
-        int y = py(designY);
-        int x = ox(contentLeft());
-        int h = su(rowH());
-        Paint.surface(graphics, x, y, 28, h, 8, false, 1.0F);
-        Paint.surface(graphics, x + 34, y, 28, h, 8, false, 1.0F);
-        ExfaText.draw(graphics, "<", x + 10, y + (h - ExfaText.lineHeight()) / 2, 0xFFF4F7FB);
-        ExfaText.draw(graphics, ">", x + 44, y + (h - ExfaText.lineHeight()) / 2, 0xFFF4F7FB);
-        ExfaText.draw(graphics, label, x + 72, y + (h - ExfaText.lineHeight()) / 2, 0xFFF4F7FB);
     }
 
     private void drawInventory(GuiGraphics graphics) {
@@ -2140,7 +2115,9 @@ public final class ExfaScreen extends Screen {
         String trimmed = line.trim();
         String head = trimmed.contains(" ") ? trimmed.substring(0, trimmed.indexOf(' ')) : trimmed;
         boolean stay = head.equals("achat") || head.equals("time") || head.equals("weather") || head.equals("gamemode")
-                || head.equals("at") || head.equals("server") || trimmed.startsWith("warp set") || trimmed.startsWith("warp del") || trimmed.startsWith("warp list");
+                || head.equals("at") || head.equals("server") || head.equals("asktp") || head.equals("tppos")
+                || head.equals("effect") || head.equals("attribute") || head.equals("noclip")
+                || trimmed.startsWith("warp set") || trimmed.startsWith("warp del") || trimmed.startsWith("warp list");
         String note = toastFor(trimmed);
         if (!note.isBlank()) {
             toast(note + (name().isBlank() ? "" : " · " + name()));
@@ -2376,22 +2353,6 @@ public final class ExfaScreen extends Screen {
     private void flowButton(int y, int width, String label, Runnable action) {
         addRenderableWidget(button(flowX, y, width, label, action));
         flowX += width;
-    }
-
-    private int speedRow(int left, int width, int y, String value, String label, Runnable down, Runnable up, Runnable send) {
-        int arrow = box(20);
-        int number = box(36);
-        int space = gap(4);
-        beginRow(left);
-        flowButton(y, arrow, "<", down);
-        flowGap(space);
-        flowButton(y, number, value, () -> {
-        });
-        flowGap(space);
-        flowButton(y, arrow, ">", up);
-        flowGap(space);
-        flowButton(y, Math.max(ClientSettings.fontSize(), left + width - flowX), label, send);
-        return y + rowH() + rowGap();
     }
 
     private int choiceRow(int left, int width, int y, String value, String label, Runnable down, Runnable up, Runnable send) {
@@ -2781,18 +2742,26 @@ public final class ExfaScreen extends Screen {
         int bottom = oy(panelHeight - pad() - rowH() - gap(6));
         graphics.enableScissor(x, top, x + width, Math.max(top + 1, bottom));
         int row = ExfaText.lineHeight() * 3 + 18;
-        List<String> lines = StaffFeed.lines();
-        int maxScroll = Math.max(0, lines.size() * row - Math.max(1, bottom - top));
-        logScroll = Math.min(logScroll, maxScroll);
+        List<String> lines = new ArrayList<>(StaffFeed.lines());
+        lines.sort(String::compareTo);
+        int area = Math.max(1, bottom - top);
+        int contentH = lines.size() * row;
+        int maxScroll = Math.max(0, contentH - area);
+        if (adminStickBottom) {
+            logScroll = maxScroll;
+        } else {
+            logScroll = Math.min(logScroll, maxScroll);
+        }
+        int origin = contentH <= area ? bottom - contentH : top - logScroll;
         for (int i = 0; i < lines.size(); i++) {
-            int lineY = top + i * row - logScroll;
+            int lineY = origin + i * row;
             if (lineY + row < top || lineY > bottom) {
                 continue;
             }
             drawAdminCard(graphics, x, lineY, width - 4, lines.get(i));
         }
         if (lines.isEmpty()) {
-            ExfaText.draw(graphics, "Сообщений пока нет", x, top, 0xFF8E98A8);
+            ExfaText.draw(graphics, "Сообщений пока нет", x, bottom - ExfaText.lineHeight() - 4, 0xFF8E98A8);
         }
         graphics.disableScissor();
         drawChip(graphics, x + width - 88, oy(panelHeight - pad() - rowH()), 84, su(rowH()), "Отправить", false);
@@ -2862,11 +2831,13 @@ public final class ExfaScreen extends Screen {
             if (mouseY >= y && mouseY <= y + su(rowH())) {
                 if (mouseX >= x + width - 64 && mouseX <= x + width - 36) {
                     adminPage = Math.max(0, adminPage - 1);
+                    adminStickBottom = true;
                     StaffFeed.requestAdmin(adminPage + 1);
                     return true;
                 }
                 if (mouseX >= x + width - 30 && mouseX <= x + width) {
                     adminPage++;
+                    adminStickBottom = true;
                     StaffFeed.requestAdmin(adminPage + 1);
                     return true;
                 }
@@ -2879,6 +2850,8 @@ public final class ExfaScreen extends Screen {
                     if (adminChat != null) {
                         adminChat.setValue("");
                     }
+                    adminPage = 0;
+                    adminStickBottom = true;
                     StaffFeed.requestAdmin(1);
                 }
                 return true;
@@ -3124,9 +3097,6 @@ public final class ExfaScreen extends Screen {
         String actor = parts.length > 1 ? parts[1] : "";
         String target = parts.length > 2 ? parts[2] : "";
         String action = parts.length > 3 ? parts[3] : raw;
-        if (!name().isBlank() && !target.equalsIgnoreCase(name()) && !action.toLowerCase(java.util.Locale.ROOT).contains(name().toLowerCase(java.util.Locale.ROOT))) {
-            return;
-        }
         Paint.surface(graphics, x, y, Math.max(20, width - 4), ExfaText.lineHeight() * 2 + 8, 8, false, 1.0F);
         ExfaText.draw(graphics, actor + " · " + actionTitle(action), x + 8, y + 4, 0xFFF4F7FB);
         ExfaText.draw(graphics, (target.isBlank() ? "" : target + "  ") + when, x + 8, y + 6 + ExfaText.lineHeight(), 0xFFB7C0CE);
@@ -3144,16 +3114,20 @@ public final class ExfaScreen extends Screen {
             nick = rest.substring(0, roleStart);
             role = rest.substring(roleStart + 2, roleEnd);
         }
-        Paint.surface(graphics, x, y, width, ExfaText.lineHeight() * 3 + 12, 8, false, 1.0F);
-        ExfaText.draw(graphics, when, x + 8, y + 4, 0xFFB7C0CE);
-        ExfaText.draw(graphics, nick + (role.isBlank() ? "" : " · " + role), x + 8, y + 4 + ExfaText.lineHeight(), 0xFFF4F7FB);
+        int cardH = ExfaText.lineHeight() * 3 + 12;
+        Paint.surface(graphics, x, y, width, cardH, 8, false, 1.0F);
+        int face = Math.min(Math.max(12, cardH - 12), 28);
+        drawHead(graphics, nick, x + 6, y + (cardH - face) / 2, face);
+        int textX = x + face + 12;
+        ExfaText.draw(graphics, when, textX, y + 4, 0xFFB7C0CE);
+        ExfaText.draw(graphics, nick + (role.isBlank() ? "" : " · " + role), textX, y + 4 + ExfaText.lineHeight(), 0xFFF4F7FB);
         String message = "";
         int colon = rest.indexOf("):");
         if (colon >= 0 && colon + 2 < rest.length()) {
             message = rest.substring(colon + 2).trim();
         }
         if (!message.isBlank()) {
-            ExfaText.draw(graphics, message, x + 8, y + 6 + ExfaText.lineHeight() * 2, 0xFFD5DBE6);
+            ExfaText.draw(graphics, message, textX, y + 6 + ExfaText.lineHeight() * 2, 0xFFD5DBE6);
         }
     }
 

@@ -38,7 +38,7 @@ public final class BrowserScreen extends Screen {
     private int cancelHeight;
 
     public BrowserScreen(String url, Screen returnTo) {
-        super(Component.translatable("browser.vedamirs_browser.title"));
+        super(Component.translatable("browser.exfa.title"));
         this.initialUrl = url;
         this.returnTo = returnTo;
         this.browser = new BrowserManager(this::offerExternal, this::showError, this::clearError);
@@ -62,7 +62,7 @@ public final class BrowserScreen extends Screen {
 
     private void showError(String message) {
         if (message == null || message.isBlank()) {
-            errorText = Component.translatable("browser.vedamirs_browser.error").getString();
+            errorText = Component.translatable("browser.exfa.error").getString();
             return;
         }
         errorText = message;
@@ -78,24 +78,24 @@ public final class BrowserScreen extends Screen {
         int buttonY = 8;
         int buttonHeight = 20;
         int x = margin;
-        backButton = addRenderableWidget(Button.builder(Component.translatable("browser.vedamirs_browser.back"), button -> {
+        backButton = addRenderableWidget(Button.builder(Component.translatable("browser.exfa.back"), button -> {
             browser.back();
             focusPage();
         }).bounds(x, buttonY, 58, buttonHeight).build());
         x += 62;
-        forwardButton = addRenderableWidget(Button.builder(Component.translatable("browser.vedamirs_browser.forward"), button -> {
+        forwardButton = addRenderableWidget(Button.builder(Component.translatable("browser.exfa.forward"), button -> {
             browser.forward();
             focusPage();
         }).bounds(x, buttonY, 66, buttonHeight).build());
         x += 70;
-        reloadButton = addRenderableWidget(Button.builder(Component.translatable("browser.vedamirs_browser.reload"), button -> {
+        reloadButton = addRenderableWidget(Button.builder(Component.translatable("browser.exfa.reload"), button -> {
             errorText = null;
             browser.reload();
             focusPage();
         }).bounds(x, buttonY, 78, buttonHeight).build());
 
         int closeWidth = 72;
-        addRenderableWidget(Button.builder(Component.translatable("browser.vedamirs_browser.close"), button -> onClose())
+        addRenderableWidget(Button.builder(Component.translatable("browser.exfa.close"), button -> onClose())
                 .bounds(this.width - margin - closeWidth, buttonY, closeWidth, buttonHeight)
                 .build());
 
@@ -237,13 +237,13 @@ public final class BrowserScreen extends Screen {
             if (browser.startupError() != null && !browser.startupError().isBlank()) {
                 return browser.startupError();
             }
-            return Component.translatable("browser.vedamirs_browser.starting").getString();
+            return Component.translatable("browser.exfa.starting").getString();
         }
         if (errorText != null) {
             return errorText;
         }
         if (browser.loading()) {
-            return Component.translatable("browser.vedamirs_browser.loading").getString();
+            return Component.translatable("browser.exfa.loading").getString();
         }
         return null;
     }
@@ -257,7 +257,7 @@ public final class BrowserScreen extends Screen {
         graphics.fill(panelX - 1, panelY - 1, panelX + panelWidth + 1, panelY + panelHeight + 1, 0xFF4A9EFF);
         graphics.fill(panelX, panelY, panelX + panelWidth, panelY + panelHeight, 0xF0161C27);
 
-        Component title = Component.translatable("browser.vedamirs_browser.external");
+        Component title = Component.translatable("browser.exfa.external");
         graphics.drawString(this.font, title, panelX + 14, panelY + 12, 0xFFF4F7FB, false);
         graphics.drawString(this.font, fit(pendingExternal, panelWidth - 28), panelX + 14, panelY + 30, 0xFFB7C0CE, false);
 
@@ -269,8 +269,8 @@ public final class BrowserScreen extends Screen {
         cancelY = panelY + panelHeight - 32;
         openX = cancelX - 8 - openWidth;
         openY = cancelY;
-        drawDialogButton(graphics, openX, openY, openWidth, openHeight, Component.translatable("browser.vedamirs_browser.external.open"), true);
-        drawDialogButton(graphics, cancelX, cancelY, cancelWidth, cancelHeight, Component.translatable("browser.vedamirs_browser.external.cancel"), false);
+        drawDialogButton(graphics, openX, openY, openWidth, openHeight, Component.translatable("browser.exfa.external.open"), true);
+        drawDialogButton(graphics, cancelX, cancelY, cancelWidth, cancelHeight, Component.translatable("browser.exfa.external.cancel"), false);
     }
 
     private void drawDialogButton(GuiGraphics graphics, int x, int y, int width, int height, Component label, boolean primary) {

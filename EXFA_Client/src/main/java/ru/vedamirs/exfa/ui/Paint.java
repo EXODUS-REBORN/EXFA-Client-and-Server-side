@@ -90,10 +90,6 @@ public final class Paint {
         return shift(color, -amount);
     }
 
-    private static int withAlpha(int color, int alpha) {
-        return (alpha << 24) | (color & 0x00FFFFFF);
-    }
-
     private static int shift(int color, int amount) {
         int alpha = (color >>> 24) & 0xFF;
         int red = Math.max(0, Math.min(255, ((color >> 16) & 0xFF) + amount));

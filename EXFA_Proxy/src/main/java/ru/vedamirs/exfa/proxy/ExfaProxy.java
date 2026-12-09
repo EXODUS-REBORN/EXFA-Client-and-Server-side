@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 
-@Plugin(id = "exfa", name = "EXFA", version = "1.1.1")
+@Plugin(id = "exfa", name = "EXFA", version = "1.1.3", authors = {"LZXT_Xiao"})
 public final class ExfaProxy {
     private static final MinecraftChannelIdentifier MOVE = MinecraftChannelIdentifier.create("exfa", "move");
     private static final MinecraftChannelIdentifier LINK = MinecraftChannelIdentifier.create("exfa", "link");

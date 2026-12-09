@@ -3,9 +3,9 @@ package ru.vedamirs.exfa.browser;
 import org.lwjgl.glfw.GLFW;
 
 public enum LoginAction {
-    ALLOW("key.vedamirs_browser.allow", "ПУСТИТЬ", GLFW.GLFW_KEY_F6),
-    PUNISH("key.vedamirs_browser.punish", "НАКАЗАТЬ", GLFW.GLFW_KEY_F7),
-    REJECT("key.vedamirs_browser.reject", "ОТКЛОНИТЬ", GLFW.GLFW_KEY_F8);
+    ALLOW("key.exfa.allow", "ПУСТИТЬ", GLFW.GLFW_KEY_F6),
+    PUNISH("key.exfa.punish", "НАКАЗАТЬ", GLFW.GLFW_KEY_F7),
+    REJECT("key.exfa.reject", "ОТКЛОНИТЬ", GLFW.GLFW_KEY_F8);
 
     private final String translationKey;
     private final String siteLabel;
@@ -31,9 +31,9 @@ public enum LoginAction {
 
     public String buttonKey() {
         return switch (this) {
-            case ALLOW -> "notice.vedamirs_browser.allow";
-            case PUNISH -> "notice.vedamirs_browser.punish";
-            case REJECT -> "notice.vedamirs_browser.reject";
+            case ALLOW -> "notice.exfa.allow";
+            case PUNISH -> "notice.exfa.punish";
+            case REJECT -> "notice.exfa.reject";
         };
     }
 }

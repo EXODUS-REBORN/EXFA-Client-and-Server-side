@@ -1,0 +1,6 @@
+# Адрес сайта без пути в конце. Клиент разрешает этот хост и его поддомены.
+site: "https://vedamirs-support.ru"
+# Имя этого сервера в Velocity. Должно совпадать с proxy.
+server-name: local
+peers: []
+link-secret: ""

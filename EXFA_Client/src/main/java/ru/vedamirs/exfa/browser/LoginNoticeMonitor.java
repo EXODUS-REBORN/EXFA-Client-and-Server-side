@@ -19,7 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class LoginNoticeMonitor {
-    private static final Logger LOGGER = LoggerFactory.getLogger("vedamirs_browser");
+    private static final Logger LOGGER = LoggerFactory.getLogger("exfa");
     private static final Gson GSON = new Gson();
     private static final String MARKER = "VEDAMIRS_GATE ";
     private static final int PROBE_INTERVAL_TICKS = 40;
@@ -146,10 +146,10 @@ public final class LoginNoticeMonitor {
                 }
             });
             loaded = false;
-            LOGGER.info("Vedamirs login watch started");
+            LOGGER.info("EXFA login watch started");
         } catch (RuntimeException exception) {
             startCooldown = 100;
-            LOGGER.warn("Failed to start the Vedamirs login watch", exception);
+            LOGGER.warn("Failed to start the EXFA login watch", exception);
         }
     }
 
@@ -195,7 +195,7 @@ public final class LoginNoticeMonitor {
             ticksUntilProbe = 10;
         } catch (RuntimeException exception) {
             problem = "Не удалось нажать кнопку на сайте";
-            LOGGER.warn("Failed to activate a Vedamirs login action", exception);
+            LOGGER.warn("Failed to activate an EXFA login action", exception);
         }
     }
 
@@ -205,7 +205,7 @@ public final class LoginNoticeMonitor {
             ticksUntilProbe = PROBE_INTERVAL_TICKS;
         } catch (RuntimeException exception) {
             ticksUntilProbe = PROBE_INTERVAL_TICKS;
-            LOGGER.debug("Vedamirs login probe failed", exception);
+            LOGGER.debug("EXFA login probe failed", exception);
         }
     }
 
@@ -224,7 +224,7 @@ public final class LoginNoticeMonitor {
         try {
             payload = GSON.fromJson(json, GatePayload.class);
         } catch (RuntimeException exception) {
-            LOGGER.debug("Ignored a bad Vedamirs login payload", exception);
+            LOGGER.debug("Ignored a bad EXFA login payload", exception);
             return;
         }
         if (payload == null || !payload.auth) {

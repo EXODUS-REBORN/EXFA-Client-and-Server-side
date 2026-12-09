@@ -136,7 +136,23 @@ public final class Records implements Listener {
         synchronized (adminLines) {
             copy = new ArrayList<>(adminLines);
         }
-        return pageOf("admin", copy, page, true);
+        int total = copy.size();
+        int pages = Math.max(1, (total + PAGE - 1) / PAGE);
+        int pageIndex = Math.max(0, page);
+        int end = total - pageIndex * PAGE;
+        int start = Math.max(0, end - PAGE);
+        StringBuilder text = new StringBuilder("feed admin\n");
+        if (end <= 0 || start >= total) {
+            text.append("Страница пуста\n");
+            text.append("страница ").append(pageIndex + 1).append(" / ").append(pages);
+            return text.toString();
+        }
+        end = Math.min(end, total);
+        for (int i = start; i < end; i++) {
+            text.append(copy.get(i)).append('\n');
+        }
+        text.append("страница ").append(pageIndex + 1).append(" / ").append(pages);
+        return text.toString();
     }
 
     private void follow() {

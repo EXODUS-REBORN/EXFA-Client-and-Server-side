@@ -30,7 +30,7 @@ public final class LoginNoticeHud {
         punishKey = bind(LoginAction.PUNISH);
         rejectKey = bind(LoginAction.REJECT);
         focusKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.vedamirs_browser.notice",
+                "key.exfa.notice",
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_CONTROL,
                 KeybindManager.CATEGORY
@@ -113,15 +113,15 @@ public final class LoginNoticeHud {
                 ru.vedamirs.exfa.ui.Paint.surface(graphics, x, y, CARD_WIDTH, CARD_HEIGHT, 12, false, 0.96F);
             }
             ru.vedamirs.exfa.render.ExfaText.draw(graphics, "EXFA", x + 12, y + 8, 0xFFFF8AD4);
-            ru.vedamirs.exfa.render.ExfaText.draw(graphics, Component.translatable("notice.vedamirs_browser.title").getString(), x + 12, y + 8 + ru.vedamirs.exfa.render.ExfaText.lineHeight(), 0xFFF4F7FB);
-            String body = fit(font, Component.translatable("notice.vedamirs_browser.body", notice.playerLabel()).getString(), CARD_WIDTH - 24);
+            ru.vedamirs.exfa.render.ExfaText.draw(graphics, Component.translatable("notice.exfa.title").getString(), x + 12, y + 8 + ru.vedamirs.exfa.render.ExfaText.lineHeight(), 0xFFF4F7FB);
+            String body = fit(font, Component.translatable("notice.exfa.body", notice.playerLabel()).getString(), CARD_WIDTH - 24);
             ru.vedamirs.exfa.render.ExfaText.draw(graphics, body, x + 12, y + 12 + ru.vedamirs.exfa.render.ExfaText.lineHeight() * 2, 0xFFD5DBE6);
             ru.vedamirs.exfa.render.ExfaText.draw(graphics, fit(font, notice.ipLabel(), CARD_WIDTH - 24), x + 12, y + 14 + ru.vedamirs.exfa.render.ExfaText.lineHeight() * 3, 0xFF8E98A8);
             int hintY = y + 16 + ru.vedamirs.exfa.render.ExfaText.lineHeight() * 4;
             if (index == 0 && !LoginNoticeMonitor.problem().isBlank()) {
                 ru.vedamirs.exfa.render.ExfaText.draw(graphics, fit(font, LoginNoticeMonitor.problem(), CARD_WIDTH - 24), x + 12, hintY, 0xFFFFB4B4);
             } else if (index == 0) {
-                String hint = fit(font, Component.translatable("notice.vedamirs_browser.click", focusKey.getTranslatedKeyMessage()).getString(), CARD_WIDTH - 24);
+                String hint = fit(font, Component.translatable("notice.exfa.click", focusKey.getTranslatedKeyMessage()).getString(), CARD_WIDTH - 24);
                 ru.vedamirs.exfa.render.ExfaText.draw(graphics, hint, x + 12, hintY, 0xFF8E98A8);
             }
             drawButton(graphics, font, allow, mouseX, mouseY);
