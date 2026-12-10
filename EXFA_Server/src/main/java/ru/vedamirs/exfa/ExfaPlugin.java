@@ -26,7 +26,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class ExfaPlugin extends JavaPlugin {
-    public static final String VERSION = "1.1.20";
+    public static final String VERSION = "1.1.25";
     private final Map<UUID, Location> backs = new ConcurrentHashMap<>();
     private final Map<UUID, Long> mutes = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> vanished = new ConcurrentHashMap<>();
@@ -74,6 +74,7 @@ public final class ExfaPlugin extends JavaPlugin {
         records.start();
         players = new PlayerListChannel(this);
         players.register();
+        new TerrainChannel(this).register();
         new InspectChannel(this).register();
         SiteChannel.register(this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, "bungeecord:main");
@@ -82,6 +83,7 @@ public final class ExfaPlugin extends JavaPlugin {
         getServer().getMessenger().registerOutgoingPluginChannel(this, "exfa:noclip");
         getServer().getMessenger().registerOutgoingPluginChannel(this, "exfa:asktp");
         getServer().getScheduler().runTaskTimer(this, this::tickNoclip, 1L, 1L);
+        getServer().getScheduler().runTaskTimer(this, () -> players.pushOnlineStaff(), 40L, 10L);
         hideShortCommands();
         getServer().getOnlinePlayers().forEach(this::hideVanishedFrom);
     }
@@ -231,15 +233,11 @@ public final class ExfaPlugin extends JavaPlugin {
 
     public void setNoclip(Player player, boolean enabled) {
         if (enabled) {
-            if (!player.getAllowFlight()) {
-                player.setAllowFlight(true);
-            }
-            player.setFlying(true);
             noclip.add(player.getUniqueId());
         } else {
             noclip.remove(player.getUniqueId());
         }
-        applyNoPhysics(player, enabled);
+        applyNoPhysics(player, enabled && player.isFlying());
         sendNoclip(player, enabled);
     }
 
@@ -250,21 +248,14 @@ public final class ExfaPlugin extends JavaPlugin {
         setNoclip(player, false);
     }
 
-    private void tickNoclip() {
+    public void tickNoclip() {
         for (UUID id : java.util.Set.copyOf(noclip)) {
             Player player = Bukkit.getPlayer(id);
             if (player == null || !player.isOnline()) {
                 noclip.remove(id);
                 continue;
             }
-            if (!player.getAllowFlight()) {
-                clearNoclip(player);
-                continue;
-            }
-            if (!player.isFlying()) {
-                player.setFlying(true);
-            }
-            applyNoPhysics(player, true);
+            applyNoPhysics(player, player.isFlying());
         }
     }
 

@@ -49,7 +49,7 @@ public final class ExfaScreen extends Screen {
     };
 
     private enum Page {
-        PLAYER, PUNISH, MASS, WORLD, SETTINGS, LOG, CORE, ADMIN
+        PLAYER, PUNISH, MASS, WORLD, SETTINGS, LOG, CORE, ADMIN, MAP
     }
 
     private enum ListKind {
@@ -71,6 +71,7 @@ public final class ExfaScreen extends Screen {
     private String selectedName = "";
     private String extraText = "";
     private String warpName = "";
+    private String coordText = "";
     private String massItem = "";
     private int walkSpeed = 1;
     private int flySpeed = 1;
@@ -165,6 +166,7 @@ public final class ExfaScreen extends Screen {
     private String searchText = "";
     private EditBox extra;
     private EditBox warp;
+    private EditBox coords;
     private EditBox mass;
     private final Set<String> selected = new LinkedHashSet<>();
 
@@ -311,6 +313,14 @@ public final class ExfaScreen extends Screen {
                 y += rowH() + rowGap();
                 y = row(left, y, "На варп", () -> run("warp to " + name() + " " + warpName.trim()), "Создать варп", () -> runWarp("warp set "));
                 y = row(left, y, "Удалить варп", () -> runWarp("warp del "), "Список варпов", this::openWarps);
+                coords = new EditBox(this.font, ox(left), oy(y), su(Math.max(ClientSettings.fontSize(), width - 150)), su(rowH()), Component.literal("координаты"));
+                coords.setHint(Component.literal("x y z"));
+                coords.setMaxLength(64);
+                coords.setValue(coordText);
+                coords.setResponder(value -> coordText = value);
+                addRenderableWidget(coords);
+                addRenderableWidget(button(left + width - 142, y, 142, "На координаты", this::teleportCoords));
+                y += rowH() + rowGap();
                 y = row(left, y, "День", () -> run("time set day"), "Рассвет", () -> run("time set 23000"));
                 y = row(left, y, "Вечер", () -> run("time set 12000"), "Ночь", () -> run("time set night"));
                 y = row(left, y, "Ясно", () -> run("weather clear"), "Дождь", () -> run("weather rain"));
@@ -369,6 +379,8 @@ public final class ExfaScreen extends Screen {
             drawAdmin(graphics);
         } else if (page == Page.CORE) {
             drawCore(graphics);
+        } else if (page == Page.MAP) {
+            drawPanelMap(graphics);
         }
         ExfaText.draw(graphics, "x", ox(panelWidth - 16), oy(6), 0xFFF4F7FB);
         drawGrip(graphics);
@@ -469,6 +481,7 @@ public final class ExfaScreen extends Screen {
             StaffFeed.requestAdmin(adminPage + 1);
             return;
         }
+        ru.vedamirs.exfa.map.TerrainView.tick(minecraft, page == Page.MAP);
         if (page != Page.PLAYER || name().isBlank()) {
             return;
         }
@@ -500,6 +513,9 @@ public final class ExfaScreen extends Screen {
                 return true;
             }
             return super.mouseClicked(event, doubled);
+        }
+        if (page == Page.MAP && clickPanelMap(event.x(), event.y(), event.button())) {
+            return true;
         }
         if (page == Page.PLAYER && event.button() == 0 && beginBar(event.x(), event.y())) {
             return true;
@@ -581,6 +597,9 @@ public final class ExfaScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (page == Page.MAP && dragPanelMap(event.x(), event.y(), dragX, dragY)) {
+            return true;
+        }
         if (palette.mouseDragged(event.x(), event.y())) {
             return true;
         }
@@ -618,6 +637,9 @@ public final class ExfaScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (page == Page.MAP) {
+            ru.vedamirs.exfa.map.TerrainView.release();
+        }
         if (palette.mouseReleased()) {
             return true;
         }
@@ -666,6 +688,9 @@ public final class ExfaScreen extends Screen {
         if (page == Page.SETTINGS && fontOpen && overFontList(mouseX, mouseY)) {
             int visible = Math.min(8, ExfaText.choices().size());
             fontScroll = Math.max(0, Math.min(fontScroll - (int) Math.signum(scrollY), Math.max(0, ExfaText.choices().size() - visible)));
+            return true;
+        }
+        if (page == Page.MAP && scrollPanelMap(mouseX, mouseY, scrollY)) {
             return true;
         }
         if (!insidePanel(mouseX, mouseY)) {
@@ -862,7 +887,7 @@ public final class ExfaScreen extends Screen {
 
     private void addPageTabs() {
         int gap = gap(4);
-        int width = Math.max(ClientSettings.fontSize(), (contentWidth() - gap * 6) / 7);
+        int width = Math.max(ClientSettings.fontSize(), (contentWidth() - gap * 7) / 8);
         int x = contentLeft();
         int y = tabY();
         addRenderableWidget(pageTab(x, y, width, Page.PLAYER, "Игрок"));
@@ -876,6 +901,8 @@ public final class ExfaScreen extends Screen {
         addRenderableWidget(pageTab(x, y, width, Page.ADMIN, "Админ"));
         x += width + gap;
         addRenderableWidget(pageTab(x, y, width, Page.CORE, "Core"));
+        x += width + gap;
+        addRenderableWidget(pageTab(x, y, width, Page.MAP, "Карта"));
         x += width + gap;
         addRenderableWidget(pageTab(x, y, Math.max(ClientSettings.fontSize(), contentLeft() + contentWidth() - x), Page.SETTINGS, "Настройки"));
     }
@@ -2158,6 +2185,27 @@ public final class ExfaScreen extends Screen {
         return false;
     }
 
+    private void teleportCoords() {
+        if (minecraft == null) {
+            return;
+        }
+        if (name().isBlank()) {
+            toast("Выберите игрока");
+            return;
+        }
+        String[] parts = coordText.trim().replace(',', ' ').split("\\s+");
+        if (parts.length < 3 || parts[0].isBlank()) {
+            toast("Нужны x y z");
+            return;
+        }
+        String line = "tppos " + name() + " " + parts[0] + " " + parts[1] + " " + parts[2];
+        if (!remoteServer().isBlank()) {
+            line = "at " + remoteServer() + " " + line;
+        }
+        ExfaClient.command(minecraft, line);
+        toast("Телепорт · " + name());
+    }
+
     private void runWarp(String prefix) {
         String value = warpName.trim();
         if (value.isBlank()) {
@@ -2431,7 +2479,7 @@ public final class ExfaScreen extends Screen {
         int chrome = bodyTop() + profileH() + gap(6) + row + gap(8) + pad();
         int rows = switch (page) {
             case PLAYER -> 4 * (row + 4) + ExfaText.lineHeight() + 6 * (row + 4);
-            case WORLD -> 8 * (row + 4);
+            case WORLD -> 10 * (row + 4);
             default -> 5 * (row + 4);
         };
         return Math.min(chrome + rows, Math.max(row * 8, this.height - 8));
@@ -2726,6 +2774,45 @@ public final class ExfaScreen extends Screen {
             ExfaText.draw(graphics, empty, x, top, 0xFF8E98A8);
         }
         graphics.disableScissor();
+    }
+
+    private void drawPanelMap(GuiGraphics graphics) {
+        int x = ox(contentLeft());
+        int y = oy(contentTop());
+        int width = su(contentWidth());
+        int height = Math.max(20, oy(panelHeight - pad()) - y);
+        ru.vedamirs.exfa.map.TerrainView.render(graphics, x, y, width, height);
+    }
+
+    private boolean clickPanelMap(double mouseX, double mouseY, int button) {
+        int x = ox(contentLeft());
+        int y = oy(contentTop());
+        int width = su(contentWidth());
+        int height = Math.max(20, oy(panelHeight - pad()) - y);
+        boolean hit = ru.vedamirs.exfa.map.TerrainView.click(minecraft, mouseX, mouseY, button, x, y, width, height);
+        String profile = ru.vedamirs.exfa.map.TerrainView.takeProfile();
+        if (!profile.isBlank()) {
+            selectedName = profile;
+            page = Page.PLAYER;
+            rebuildWidgets();
+        }
+        return hit;
+    }
+
+    private boolean dragPanelMap(double mouseX, double mouseY, double dragX, double dragY) {
+        int x = ox(contentLeft());
+        int y = oy(contentTop());
+        int width = su(contentWidth());
+        int height = Math.max(20, oy(panelHeight - pad()) - y);
+        return ru.vedamirs.exfa.map.TerrainView.drag(mouseX, mouseY, dragX, dragY, x, y, width, height);
+    }
+
+    private boolean scrollPanelMap(double mouseX, double mouseY, double scrollY) {
+        int x = ox(contentLeft());
+        int y = oy(contentTop());
+        int width = su(contentWidth());
+        int height = Math.max(20, oy(panelHeight - pad()) - y);
+        return ru.vedamirs.exfa.map.TerrainView.scroll(mouseX, mouseY, scrollY, x, y, width, height);
     }
 
     private void drawAdmin(GuiGraphics graphics) {

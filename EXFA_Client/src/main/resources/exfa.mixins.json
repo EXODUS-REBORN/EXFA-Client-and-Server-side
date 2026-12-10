@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "ru.vedamirs.exfa.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "ru.vedamirs.exfa.mixin.ExfaMixinPlugin",
+  "client": [
+    "NoclipMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

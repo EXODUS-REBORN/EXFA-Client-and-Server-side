@@ -179,12 +179,26 @@ public final class PlayerListChannel implements PluginMessageListener {
                 }
             }
             if (found == null) {
-                people.add(new NamedPlayer(remote.name(), remote.online(), remote.server()));
+                NamedPlayer created = new NamedPlayer(remote.name(), remote.online(), remote.server());
+                if (remote.hasPos()) {
+                    created.hasPos = true;
+                    created.x = remote.x();
+                    created.y = remote.y();
+                    created.z = remote.z();
+                }
+                people.add(created);
                 continue;
             }
-            if (remote.online() && !found.online) {
+            boolean local = found.online && found.hasPos && found.server.equalsIgnoreCase(plugin.link().here());
+            if (remote.online() && !local) {
                 found.online = true;
                 found.server = remote.server();
+                if (remote.hasPos()) {
+                    found.hasPos = true;
+                    found.x = remote.x();
+                    found.y = remote.y();
+                    found.z = remote.z();
+                }
             } else if (!remote.online() && !found.server.equalsIgnoreCase(remote.server()) && !found.server.contains(remote.server())) {
                 found.server = found.server.isBlank() ? remote.server() : found.server + "," + remote.server();
             }

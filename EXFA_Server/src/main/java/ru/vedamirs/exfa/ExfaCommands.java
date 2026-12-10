@@ -348,9 +348,6 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
             boolean allow = !target.getAllowFlight();
             target.setAllowFlight(allow);
             target.setFlying(allow);
-            if (!allow) {
-                plugin.clearNoclip(target);
-            }
             admin.sendMessage(target.getName() + (allow ? " может летать." : " больше не летает."));
         });
     }
@@ -358,7 +355,9 @@ public final class ExfaCommands implements CommandExecutor, TabCompleter {
     private boolean noclip(Player admin, String[] args) {
         return live(admin, args, "noclip", target -> {
             boolean enabled = plugin.toggleNoclip(target);
-            admin.sendMessage(target.getName() + (enabled ? " проходит сквозь блоки в полёте." : " снова сталкивается с блоками."));
+            admin.sendMessage(target.getName() + (enabled
+                    ? " NoClip включён. Сквозь блоки только в полёте."
+                    : " NoClip выключен."));
         });
     }
 

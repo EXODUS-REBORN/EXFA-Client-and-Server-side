@@ -50,7 +50,6 @@ public final class PlayerListPayload implements CustomPacketPayload {
                     if (!payload.positions.isEmpty()) {
                         ListedPlayers.applyPositions(payload.positions);
                     }
-                    ru.vedamirs.exfa.map.MapBridge.invalidate();
                 }));
     }
 

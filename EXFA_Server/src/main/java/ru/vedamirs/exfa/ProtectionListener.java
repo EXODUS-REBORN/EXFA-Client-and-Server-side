@@ -1,6 +1,8 @@
 package ru.vedamirs.exfa;
 
+import com.destroystokyo.paper.event.server.ServerTickStartEvent;
 import io.papermc.paper.event.player.AsyncChatEvent;
+import io.papermc.paper.event.player.PlayerFailMoveEvent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -12,7 +14,6 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
-import org.bukkit.event.player.PlayerToggleFlightEvent;
 import org.bukkit.event.vehicle.VehicleEnterEvent;
 
 public final class ProtectionListener implements Listener {
@@ -39,6 +40,26 @@ public final class ProtectionListener implements Listener {
     }
 
     @EventHandler
+    public void onTickStart(ServerTickStartEvent event) {
+        plugin.tickNoclip();
+    }
+
+    @EventHandler
+    public void onFailMove(PlayerFailMoveEvent event) {
+        if (!plugin.noclip(event.getPlayer()) || !event.getPlayer().isFlying()) {
+            return;
+        }
+        PlayerFailMoveEvent.FailReason reason = event.getFailReason();
+        if (reason == PlayerFailMoveEvent.FailReason.CLIPPED_INTO_BLOCK
+                || reason == PlayerFailMoveEvent.FailReason.MOVED_WRONGLY
+                || reason == PlayerFailMoveEvent.FailReason.MOVED_TOO_QUICKLY) {
+            event.setAllowed(true);
+            event.setLogWarning(false);
+            event.getPlayer().setNoPhysics(true);
+        }
+    }
+
+    @EventHandler
     public void onDamage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player player) || !plugin.noclip(player)) {
             return;
@@ -48,13 +69,6 @@ public final class ProtectionListener implements Listener {
                 || cause == EntityDamageEvent.DamageCause.FALL
                 || cause == EntityDamageEvent.DamageCause.FLY_INTO_WALL) {
             event.setCancelled(true);
-        }
-    }
-
-    @EventHandler
-    public void onToggleFlight(PlayerToggleFlightEvent event) {
-        if (!event.isFlying() && plugin.noclip(event.getPlayer())) {
-            plugin.clearNoclip(event.getPlayer());
         }
     }
 

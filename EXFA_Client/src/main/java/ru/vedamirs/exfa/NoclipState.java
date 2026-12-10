@@ -20,6 +20,7 @@ public final class NoclipState {
             StreamCodec.of(Payload::encode, Payload::decode);
 
     private static volatile boolean enabled;
+    private static boolean applied;
 
     private NoclipState() {
     }
@@ -35,23 +36,23 @@ public final class NoclipState {
         return enabled;
     }
 
+    public static boolean shouldPass(LocalPlayer player) {
+        return enabled && player != null && player.getAbilities().flying;
+    }
+
     public static void tick(Minecraft minecraft) {
         LocalPlayer player = minecraft.player;
         if (player == null) {
             return;
         }
-        if (!enabled) {
-            return;
+        boolean pass = enabled && player.getAbilities().flying;
+        if (pass) {
+            player.noPhysics = true;
+            applied = true;
+        } else if (applied) {
+            player.noPhysics = false;
+            applied = false;
         }
-        if (!player.getAbilities().mayfly) {
-            apply(false);
-            return;
-        }
-        if (!player.getAbilities().flying) {
-            player.getAbilities().flying = true;
-            player.onUpdateAbilities();
-        }
-        player.noPhysics = true;
     }
 
     private static void apply(boolean next) {
@@ -60,12 +61,9 @@ public final class NoclipState {
         if (player == null) {
             return;
         }
-        player.noPhysics = next;
-        if (next) {
-            player.getAbilities().mayfly = true;
-            player.getAbilities().flying = true;
-            player.onUpdateAbilities();
-        }
+        boolean pass = next && player.getAbilities().flying;
+        player.noPhysics = pass;
+        applied = pass;
     }
 
     public record Payload(boolean enabled) implements CustomPacketPayload {

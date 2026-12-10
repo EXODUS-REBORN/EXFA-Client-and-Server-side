@@ -11,7 +11,7 @@ import ru.vedamirs.exfa.render.ExfaPipelines;
 import ru.vedamirs.exfa.render.ExfaText;
 
 public final class ExfaClient implements ClientModInitializer {
-    public static final String VERSION = "1.2.20";
+    public static final String VERSION = "1.2.27";
     private static GrapheneContext graphene;
     private static KeybindManager keys;
 
@@ -22,6 +22,7 @@ public final class ExfaClient implements ClientModInitializer {
         SitePayload.register();
         NoclipState.register();
         AskTpPayload.register();
+        ru.vedamirs.exfa.map.TerrainPayload.register();
         ExfaPipelines.register();
         ExfaText.start();
         graphene = Graphene.register(ExfaClient.class);
@@ -30,7 +31,6 @@ public final class ExfaClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             keys.onClientTick(client);
             LoginNoticeHud.tick(client);
-            ru.vedamirs.exfa.map.MapBridge.tick(client);
         });
     }
 

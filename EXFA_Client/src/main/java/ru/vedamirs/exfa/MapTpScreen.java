@@ -18,6 +18,7 @@ public final class MapTpScreen extends Screen {
     private final String world;
     private EditBox nicks;
     private String value = "";
+    private String note = "";
 
     public MapTpScreen(double x, double y, double z, String world) {
         super(Component.literal("Телепорт"));
@@ -63,6 +64,9 @@ public final class MapTpScreen extends Screen {
         }
         Paint.surface(graphics, cardX + cardW - 100, cardY + cardH - 34, 84, 22, 8, false, 1.0F);
         ExfaText.draw(graphics, "Телепорт", cardX + cardW - 88, cardY + cardH - 28, 0xFFF4F7FB);
+        if (!note.isBlank()) {
+            ExfaText.draw(graphics, note, cardX + 16, cardY + cardH - 28, 0xFFFF8A8A);
+        }
     }
 
     @Override
@@ -90,6 +94,10 @@ public final class MapTpScreen extends Screen {
     }
 
     private void confirm() {
+        if (remoteWarp()) {
+            note = "Чужой варп";
+            return;
+        }
         String nicks = value == null ? "" : value.trim();
         if (nicks.isBlank() && minecraft != null && minecraft.player != null) {
             nicks = minecraft.player.getGameProfile().name();
@@ -102,6 +110,22 @@ public final class MapTpScreen extends Screen {
         String cleaned = nicks.replace(", ", ",").replace(" ,", ",");
         ExfaClient.command(minecraft, "tppos " + cleaned + " " + x + " " + y + " " + z + worldArg);
         onClose();
+    }
+
+    private boolean remoteWarp() {
+        String here = ListedPlayers.here();
+        int ix = (int) Math.floor(x);
+        int iy = (int) Math.floor(y);
+        int iz = (int) Math.floor(z);
+        for (ListedWarps.Warp warp : ListedWarps.details()) {
+            if (warp.local(here)) {
+                continue;
+            }
+            if ((int) Math.floor(warp.x()) == ix && (int) Math.floor(warp.y()) == iy && (int) Math.floor(warp.z()) == iz) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<String> suggestions() {

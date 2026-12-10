@@ -22,7 +22,10 @@ import org.bukkit.plugin.messaging.PluginMessageListener;
 public final class Link implements PluginMessageListener {
     public static final String BUNGEE = "bungeecord:main";
 
-    public record RemotePerson(String name, boolean online, String server) {
+    public record RemotePerson(String name, boolean online, String server, boolean hasPos, double x, double y, double z) {
+        public RemotePerson(String name, boolean online, String server) {
+            this(name, online, server, false, 0, 0, 0);
+        }
     }
 
     private final ExfaPlugin plugin;
@@ -45,6 +48,7 @@ public final class Link implements PluginMessageListener {
         plugin.getServer().getMessenger().registerOutgoingPluginChannel(plugin, "exfa:link");
         plugin.getServer().getMessenger().registerIncomingPluginChannel(plugin, "exfa:link", this);
         Bukkit.getScheduler().runTaskTimer(plugin, this::refresh, 40L, 100L);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::refreshSpots, 20L, 20L);
     }
 
     public String here() {
@@ -229,6 +233,7 @@ public final class Link implements PluginMessageListener {
             }
         }
         askProxy(carrier);
+        askSpots(carrier);
         if (!sharedWarps) {
             sharedWarps = true;
             plugin.shareLocalWarps();
@@ -263,19 +268,92 @@ public final class Link implements PluginMessageListener {
 
     private void rememberProxy(String reply) {
         String here = here();
+        java.util.List<RemotePerson> previous;
+        synchronized (remote) {
+            previous = new java.util.ArrayList<>(remote);
+        }
         java.util.List<RemotePerson> next = new java.util.ArrayList<>();
         for (String line : reply.split("\n")) {
             String[] parts = line.split("\\|");
             if (parts.length < 3 || parts[0].isBlank() || parts[2].equalsIgnoreCase(here)) {
                 continue;
             }
-            next.add(new RemotePerson(parts[0], true, parts[2]));
+            RemotePerson kept = new RemotePerson(parts[0], true, parts[2]);
+            for (RemotePerson old : previous) {
+                if (old.hasPos() && old.name().equalsIgnoreCase(parts[0]) && old.server().equalsIgnoreCase(parts[2])) {
+                    kept = new RemotePerson(parts[0], true, parts[2], true, old.x(), old.y(), old.z());
+                    break;
+                }
+            }
+            next.add(kept);
         }
         synchronized (remote) {
             remote.clear();
             remote.addAll(next);
         }
         plugin.pushPlayers();
+    }
+
+    public void refreshSpots() {
+        Player carrier = Bukkit.getOnlinePlayers().stream().findFirst().orElse(null);
+        if (carrier != null) {
+            askSpots(carrier);
+        }
+    }
+
+    private void askSpots(Player carrier) {
+        for (String peer : peers) {
+            send(carrier, peer, "spots", "", reply -> applySpots(peer, reply), true);
+        }
+    }
+
+    private void applySpots(String server, String reply) {
+        if (reply == null || reply.isBlank()) {
+            return;
+        }
+        synchronized (remote) {
+            for (String line : reply.split("\n")) {
+                String[] parts = line.split("\\|");
+                if (parts.length < 4 || parts[0].isBlank()) {
+                    continue;
+                }
+                double x;
+                double y;
+                double z;
+                try {
+                    x = Double.parseDouble(parts[1]);
+                    y = Double.parseDouble(parts[2]);
+                    z = Double.parseDouble(parts[3]);
+                } catch (NumberFormatException exception) {
+                    continue;
+                }
+                boolean found = false;
+                for (int i = 0; i < remote.size(); i++) {
+                    RemotePerson person = remote.get(i);
+                    if (person.name().equalsIgnoreCase(parts[0]) && person.server().equalsIgnoreCase(server)) {
+                        remote.set(i, new RemotePerson(person.name(), true, person.server(), true, x, y, z));
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    remote.add(new RemotePerson(parts[0], true, server, true, x, y, z));
+                }
+            }
+        }
+        plugin.pushPlayers();
+    }
+
+    private String spots() {
+        StringBuilder text = new StringBuilder();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            org.bukkit.Location location = player.getLocation();
+            text.append(player.getName()).append('|')
+                    .append(location.getX()).append('|')
+                    .append(location.getY()).append('|')
+                    .append(location.getZ()).append('\n');
+        }
+        return text.toString();
     }
 
     public void deliver(String body) {
@@ -326,6 +404,7 @@ public final class Link implements PluginMessageListener {
         }
         String result = switch (op) {
             case "players" -> localPlayers();
+            case "spots" -> spots();
             case "describe" -> describeOf(rest);
             case "lift" -> liftOf(carrier, rest);
             case "drop" -> dropOf(carrier, rest);
@@ -410,8 +489,40 @@ public final class Link implements PluginMessageListener {
             });
             case "vital" -> vital(args);
             case "warp" -> warpOf(args);
+            case "tppos" -> tpposOf(args);
             default -> "Команда не пересылается: " + args[0];
         };
+    }
+
+    private String tpposOf(String[] args) {
+        if (args.length < 5) {
+            return "Использование: tppos <ники> <x> <y> <z>";
+        }
+        double x;
+        double y;
+        double z;
+        try {
+            x = Double.parseDouble(args[2]);
+            y = Double.parseDouble(args[3]);
+            z = Double.parseDouble(args[4]);
+        } catch (NumberFormatException exception) {
+            return "Координаты должны быть числами.";
+        }
+        String worldName = args.length > 5 ? args[5] : "";
+        return each(args, 1, name -> {
+            Player target = Bukkit.getPlayerExact(name);
+            if (target == null) {
+                plugin.defer(name, "tppos " + x + " " + y + " " + z + (worldName.isBlank() ? "" : " " + worldName));
+                return name + " не на этом сервере.";
+            }
+            org.bukkit.World world = worldName.isBlank() ? target.getWorld() : Bukkit.getWorld(worldName);
+            if (world == null) {
+                world = target.getWorld();
+            }
+            plugin.remember(target);
+            target.teleport(new org.bukkit.Location(world, x, y, z));
+            return target.getName() + " телепортирован на координаты.";
+        });
     }
 
     private String warpOf(String[] args) {
